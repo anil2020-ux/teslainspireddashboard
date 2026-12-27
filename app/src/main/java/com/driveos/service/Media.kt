@@ -33,7 +33,7 @@ data class NowPlaying(
     val queue: List<QueueTrack>,
 )
 
-data class QueueTrack(val id: Long, val title: String, val subtitle: String?)
+data class QueueTrack(val id: Long, val title: String, val subtitle: String?, val art: Bitmap? = null)
 
 /** Follows whatever music app is playing (Bluetooth from the phone, Spotify, radio app...). */
 object MediaRepo {
@@ -113,11 +113,16 @@ object MediaRepo {
             playing = st?.state == PlaybackState.STATE_PLAYING,
             appPackage = c.packageName,
             sourceName = source,
-            queue = c.queue.orEmpty().map { item ->
+            // Only what is still to come: many players keep the songs already played in the same list
+            queue = c.queue.orEmpty().let { q ->
+                val at = q.indexOfFirst { it.queueId == st?.activeQueueItemId }
+                if (at < 0) q else q.drop(at + 1)
+            }.map { item ->
                 QueueTrack(
                     id = item.queueId,
                     title = item.description.title?.toString() ?: "Untitled",
                     subtitle = item.description.subtitle?.toString() ?: item.description.description?.toString(),
+                    art = item.description.iconBitmap,
                 )
             },
         )

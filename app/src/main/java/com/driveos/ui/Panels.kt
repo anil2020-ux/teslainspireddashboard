@@ -1,5 +1,7 @@
 package com.driveos.ui
 
+import com.driveos.service.NowPlaying
+import androidx.activity.compose.BackHandler
 import android.content.ContentValues
 import android.os.Build
 import android.provider.MediaStore
@@ -135,6 +137,12 @@ fun MusicPanel() {
     val art = n?.art
     val base by animateColorAsState(remember(art) { ambient(art) }, tween(600), label = "ambient")
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    // The queue gets the whole card to itself, so nothing sits on top of the cover
+    BackHandler(showQueue) { showQueue = false }
+    if (showQueue && n != null && n.queue.isNotEmpty()) {
+        QueueView(n, base) { showQueue = false }
+        return
+    }
     Box(Modifier.fillMaxSize().background(base)) {
         if (art != null) {
             Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxWidth().height(400.dp), contentScale = ContentScale.Crop)
@@ -154,37 +162,6 @@ fun MusicPanel() {
             Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
         ) {
-            if (n != null) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        T("SOURCE", 11, C.dim, weight = FontWeight.SemiBold)
-                        T(n.sourceName ?: n.appPackage?.substringAfterLast('.') ?: "Media session", 14, C.text, maxLines = 1)
-                    }
-                    if (n.queue.isNotEmpty()) {
-                        Btn(if (showQueue) "Hide queue" else "Up next · ${n.queue.size}", height = 42.dp) { showQueue = !showQueue }
-                    }
-                }
-                if (showQueue && n.queue.isNotEmpty()) {
-                    Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xA80A0D12)).padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        T("UP NEXT", 11, C.dim, weight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                        n.queue.take(6).forEachIndexed { index, track ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { MediaRepo.playQueueItem(track.id) }.padding(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                T("${index + 1}", 13, LocalAccent.current, weight = FontWeight.SemiBold, modifier = Modifier.width(24.dp))
-                                Column(Modifier.weight(1f)) {
-                                    T(track.title, 14, C.text, maxLines = 1)
-                                    if (!track.subtitle.isNullOrBlank()) T(track.subtitle!!, 12, C.dim, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             Column {
                 T(n?.title ?: "Nothing playing", 26, weight = FontWeight.SemiBold, maxLines = 1)
                 T(n?.artist ?: if (n == null) "Start music on your phone or in any app" else " ", 16, Color(0xD9FFFFFF), maxLines = 1)
@@ -219,6 +196,61 @@ fun MusicPanel() {
                 ) { MediaRepo.playPause() }
                 IconBtn(Ic.next, "Next track", size = 68.dp, iconSize = 32.dp, corner = 34.dp) { MediaRepo.next() }
             }
+            // One quiet line: the next song. Tap for the rest.
+            val next = n?.queue?.firstOrNull()
+            if (next != null) Row(
+                Modifier.fillMaxWidth().tap("Show up next") { showQueue = true }
+                    .clip(RoundedCornerShape(18.dp)).background(C.tile).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                T("Up next", 13, C.dim, FontWeight.SemiBold)
+                T(next.title, 15, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                T("${n.queue.size}", 13, C.dim)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueView(n: NowPlaying, base: Color, onClose: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(base).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                T("Up next", 24, weight = FontWeight.SemiBold)
+                T(n.sourceName ?: "Now playing", 13, C.dim, maxLines = 1)
+            }
+            IconBtn(Ic.close, "Back to the player", size = 56.dp, background = C.button, corner = 28.dp) { onClose() }
+        }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(n.queue) { track ->
+                Row(
+                    Modifier.fillMaxWidth().tap("Play ${track.title}") { MediaRepo.playQueueItem(track.id); onClose() }
+                        .clip(RoundedCornerShape(18.dp)).background(C.tile).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(C.button), contentAlignment = Alignment.Center) {
+                        val cover = track.art
+                        if (cover != null) Image(remember(cover) { cover.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        else Glyph(Ic.music, 22.dp, C.dim)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        T(track.title, 18, weight = FontWeight.Medium, maxLines = 1)
+                        if (!track.subtitle.isNullOrBlank()) T(track.subtitle, 14, C.dim, maxLines = 1)
+                    }
+                }
+            }
+        }
+        // What's playing stays in reach
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0x59000000)).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                T(n.title ?: "Playing", 16, weight = FontWeight.SemiBold, maxLines = 1)
+                T(n.artist ?: " ", 13, C.dim, maxLines = 1)
+            }
+            IconBtn(if (n.playing) Ic.pause else Ic.play, if (n.playing) "Pause" else "Play", background = Color.White, tint = C.dock) { MediaRepo.playPause() }
+            IconBtn(Ic.next, "Next track") { MediaRepo.next() }
         }
     }
 }

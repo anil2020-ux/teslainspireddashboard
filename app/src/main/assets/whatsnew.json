@@ -1,5 +1,13 @@
 [
   {
+    "code": 6,
+    "name": "0.5.1",
+    "features": [
+      "Up next has its own clean view with big rows",
+      "Songs you've already played no longer show in Up next"
+    ]
+  },
+  {
     "code": 5,
     "name": "0.5.0",
     "features": [
