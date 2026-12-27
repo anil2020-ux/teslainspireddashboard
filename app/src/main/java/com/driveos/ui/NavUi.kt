@@ -1,5 +1,8 @@
 package com.driveos.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +37,6 @@ import com.driveos.service.NavState
 import com.driveos.service.Place
 import com.driveos.service.Turn
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Date
 import kotlin.math.roundToInt
@@ -75,7 +76,12 @@ fun NavCard(n: NavState, s: AppSettings, modifier: Modifier) {
                 T(NavRepo.distanceText(n.toNextM, s), 28, weight = FontWeight.SemiBold)
                 T(step.text, 16, maxLines = 2)
                 val eta = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date(System.currentTimeMillis() + (n.remainSec * 1000).toLong()))
-                T("${minutes(n.remainSec)} · ${NavRepo.distanceText(n.remainM, s)} · arrive $eta", 14, C.dim, maxLines = 1)
+                val traffic = when {
+                    n.route.live && n.route.delaySec >= 60 -> " · ${n.route.delaySec / 60} min traffic"
+                    n.route.live -> " · live traffic"
+                    else -> ""
+                }
+                T("${minutes(n.remainSec)} · ${NavRepo.distanceText(n.remainM, s)} · arrive $eta$traffic", 14, C.dim, maxLines = 1)
             }
         }
         Btn("End") { NavRepo.stop() }
@@ -84,27 +90,28 @@ fun NavCard(n: NavState, s: AppSettings, modifier: Modifier) {
 
 @Composable
 fun NavPanel(s: AppSettings, onStarted: () -> Unit) {
-    val scope = rememberCoroutineScope()
     val nav by NavRepo.nav.collectAsStateWithLifecycle()
     var q by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     fun go(p: Place) { NavRepo.start(p); MapUi.follow.value = true; onStarted() }
-    fun search() {
-        if (q.isBlank()) return
-        note = "Searching"
-        scope.launch {
-            val r = runCatching { withContext(Dispatchers.IO) { NavRepo.search(q.trim()) } }
-            results = r.getOrNull()
-            note = when { r.isFailure -> "Search needs internet. Check Wi-Fi and try again."; results.isNullOrEmpty() -> "Nothing found"; else -> null }
-        }
+    // Suggestions while typing, a moment after the last letter
+    LaunchedEffect(q) {
+        val text = q.trim()
+        if (text.length < 2) { results = null; note = null; return@LaunchedEffect }
+        delay(280)
+        val r = withContext(Dispatchers.IO) { runCatching { NavRepo.search(text) } }
+        ensureActive()   // a newer letter wins
+        if (r.isSuccess) results = r.getOrNull()
+        note = when { r.isFailure -> "Search needs internet. Check Wi-Fi and try again."; results.isNullOrEmpty() -> "Nothing found yet"; else -> null }
     }
+    val typing = q.isNotEmpty()
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        T("Where to?", 22, weight = FontWeight.SemiBold)
+        if (!typing) T("Where to?", 22, weight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Input(q, "Address, store or city", Modifier.weight(1f), onDone = { search() }) { q = it }
-            IconBtn(Ic.search, "Search", size = 50.dp, background = LocalAccent.current, tint = C.onAccent, corner = 16.dp) { search() }
+            Input(q, "Address, store or city", Modifier.weight(1f)) { q = it }
+            if (typing) IconBtn(Ic.close, "Clear", size = 50.dp, background = C.button, corner = 16.dp) { q = "" }
         }
         note?.let { T(it, 15, C.dim) }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,12 +122,14 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit) {
                 items(recent) { PlaceRow(it, s) { go(it) } }
             } else items(list) { PlaceRow(it, s) { go(it) } }
         }
+        // Give the keyboard and suggestions the whole panel while typing
+        if (typing) return@Column
         Row(verticalAlignment = Alignment.CenterVertically) {
             T("Voice directions", 15, modifier = Modifier.weight(1f))
             Toggle(s.voiceNav, "Voice directions") { on -> Prefs.update { it.copy(voiceNav = on) } }
         }
         if (nav != null) Btn("End route", Modifier.fillMaxWidth()) { NavRepo.stop() }
-        T("Or hold a spot on the map to drive there. Search by Photon, routes by OSRM on the FOSSGIS server.", 11, C.dim)
+        T("Or hold a spot on the map to drive there. Search by Photon, routes by ${if (s.tomtomKey.isBlank()) "OSRM on the FOSSGIS server" else "TomTom"}.", 11, C.dim)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.driveos
 
+import com.driveos.data.Drivers
 import com.driveos.service.PhoneRepo
 import android.Manifest
 import android.content.Intent
@@ -75,6 +76,11 @@ class MainActivity : ComponentActivity() {
         startDriveService()
         MediaRepo.start(applicationContext)
         TripsRepo.refresh()
+    }
+
+    override fun onPause() {
+        Drivers.keepVolume(this)
+        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

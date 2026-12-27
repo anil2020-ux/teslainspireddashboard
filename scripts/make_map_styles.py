@@ -2,7 +2,14 @@
 """Writes the DriveOS night and day map styles. Edit colors here, then run: python3 scripts/make_map_styles.py"""
 import json, os
 
-NIGHT = dict(bg="#151B24", block="#19212B", park="#17302B", water="#10314D", bld="#263140",
+# The default: neutral charcoal, quiet roads, few names
+MIDNIGHT = dict(bg="#17181A", block="#1A1B1D", park="#1B2420", water="#14202C", bld="#232528",
+             minor="#34373B", major="#50545A", mway="#6C727A", case="#121315", path="#25272A", rail="#292B2F",
+             text="#D9DCE0", dim="#8E949C", halo="#141517", quiet=True)
+GRAPHITE = dict(bg="#2A2D32", block="#2E3136", park="#2E3B34", water="#24384A", bld="#383C42",
+             minor="#4B5057", major="#6C737D", mway="#8D95A1", case="#212328", path="#3A3E44", rail="#3E4249",
+             text="#F0F2F4", dim="#B4BAC2", halo="#24262A", quiet=True)
+OCEAN = dict(bg="#151B24", block="#19212B", park="#17302B", water="#10314D", bld="#263140",
              minor="#3A4757", major="#55667B", mway="#7A8FAB", case="#0E131A", path="#2B3542", rail="#303B49",
              text="#E4EAF1", dim="#A9B6C6", halo="#10161E")
 DAY = dict(bg="#E9ECF0", block="#E3E7EC", park="#CFE5CF", water="#A9CDEB", bld="#D3D9E1",
@@ -16,6 +23,7 @@ def width(*stops):
     return ["interpolate", ["exponential", 1.6], ["zoom"], *[x for s in stops for x in s]]
 
 def style(c):
+    quiet = c.get("quiet", False)
     cls = lambda names: ["match", ["get", "class"], names, True, False]
     surface = ["!=", ["get", "brunnel"], "tunnel"]
     def road(id, flt, color, w, cap="round", minzoom=4, **paint):
@@ -53,8 +61,8 @@ def style(c):
             dict(id="river", type="line", source="omt", **{"source-layer": "waterway"}, paint={"line-color": c["water"], "line-width": width((10, 1), (17, 6))}),
             road("tunnel", ["==", ["get", "brunnel"], "tunnel"], c["path"], w_minor, "butt", 11, **{"line-dasharray": [1, .6]}),
             road("rail", cls(["rail", "transit"]), c["rail"], width((12, .6), (17, 3)), "butt", 12, **{"line-dasharray": [4, 2]}),
-            road("path", cls(["path"]), c["path"], width((15, 1), (18, 4)), minzoom=15),
-            road("alley", alley, c["path"], w_service, minzoom=14),
+            road("path", cls(["path"]), c["path"], width((15, 1), (18, 4)), minzoom=17 if quiet else 15),
+            road("alley", alley, c["path"], w_service, minzoom=16 if quiet else 14),
             road("street-case", street, c["case"], grow(w_minor, 3), minzoom=13),
             road("major-case", major, c["case"], grow(w_major, 4), minzoom=11),
             road("mway-case", mway, c["case"], grow(w_mway, 4), minzoom=9),
@@ -62,10 +70,10 @@ def style(c):
             road("major", major, c["major"], w_major, minzoom=6),
             road("mway", mway, c["mway"], w_mway),
             dict(id="buildings", type="fill-extrusion", source="omt", minzoom=15, **{"source-layer": "building"},
-                 paint={"fill-extrusion-color": c["bld"], "fill-extrusion-opacity": 0.6,
+                 paint={"fill-extrusion-color": c["bld"], "fill-extrusion-opacity": 0.45 if quiet else 0.6,
                         # Low blocks: enough depth to look 3D without hiding the road ahead
-                        "fill-extrusion-height": ["min", ["*", ["coalesce", ["get", "render_height"], 6], 0.45], 30]}),
-            label("street-name", "transportation_name", cls(["minor", "service", "track"]), road_size, c["dim"], line=True, minzoom=15),
+                        "fill-extrusion-height": ["min", ["*", ["coalesce", ["get", "render_height"], 6], 0.25 if quiet else 0.45], 14 if quiet else 30]}),
+            label("street-name", "transportation_name", cls(["minor"]), road_size, c["dim"], line=True, minzoom=16 if quiet else 15),
             label("major-name", "transportation_name", cls(MAJOR + ["motorway"]), ["interpolate", ["linear"], ["zoom"], 11, 12, 16, 17, 18, 20], c["text"], "Noto Sans Bold", True, 11),
             label("water-name", "water_name", ["has", "name"], 14, c["dim"], "Noto Sans Italic", minzoom=9),
             label("area-name", "place", cls(["suburb", "neighbourhood", "village"]), 15, c["dim"], minzoom=11, **{"text-max-width": 8}),
@@ -75,5 +83,5 @@ def style(c):
     }
 
 out = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "assets")
-for name, colors in (("map_night", NIGHT), ("map_day", DAY)):
+for name, colors in (("map_midnight", MIDNIGHT), ("map_graphite", GRAPHITE), ("map_ocean", OCEAN), ("map_day", DAY)):
     with open(os.path.join(out, name + ".json"), "w") as f: json.dump(style(colors), f, indent=1)

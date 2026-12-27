@@ -27,7 +27,7 @@ enum class Turn { STRAIGHT, LEFT, RIGHT, SLIGHT_LEFT, SLIGHT_RIGHT, UTURN, ROUND
 data class NavStep(val text: String, val turn: Turn, val at: Double)
 
 /** [lats]/[lons] is the line on the map, [along] the meters from the start at each point. */
-class Route(val lats: DoubleArray, val lons: DoubleArray, val along: DoubleArray, val steps: List<NavStep>, val seconds: Double) {
+class Route(val lats: DoubleArray, val lons: DoubleArray, val along: DoubleArray, val steps: List<NavStep>, val seconds: Double, val live: Boolean = false, val delaySec: Int = 0) {
     val meters: Double get() = along.lastOrNull() ?: 0.0
 }
 
@@ -42,12 +42,17 @@ data class NavState(
     val error: String? = null,
 )
 
-/** Place search (Photon) and turn-by-turn driving (OSRM on the FOSSGIS server), all on the DriveOS map. */
+/**
+ * Place search (Photon) and turn-by-turn on the DriveOS map.
+ * With a TomTom key, routes and arrival times use live traffic. Without one, OSRM on the FOSSGIS server.
+ */
 object NavRepo {
     val nav = MutableStateFlow<NavState?>(null)
 
     /** Set by DriveService, speaks a direction. */
     @Volatile var speak: ((String) -> Unit)? = null
+
+    val tomtomStatus = MutableStateFlow("TomTom live traffic, starts with your next route")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var segment = 0
@@ -98,7 +103,8 @@ object NavRepo {
 
     fun stop() { nav.value = null }
 
-    private fun route(first: Boolean) {
+    /** [quiet] refreshes traffic on the way without saying anything. */
+    private fun route(first: Boolean, quiet: Boolean = false) {
         val dest = nav.value?.dest ?: return
         val f = DriveState.fix.value
         if (f == null) { nav.value = NavState(dest, error = "Waiting for GPS"); return }
@@ -106,14 +112,16 @@ object NavRepo {
         routing = true
         lastRouteAt = System.currentTimeMillis()
         scope.launch {
-            val result = runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { fetch(f, dest) } }
+            val result = runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { best(f, dest) } }
             routing = false
             if (nav.value?.dest != dest) { if (nav.value != null) route(true); return@launch }
             result.onSuccess { r ->
-                segment = 0; offCount = 0; spoken.clear()
+                segment = 0; offCount = 0
+                if (!quiet) spoken.clear()
                 nav.value = NavState(dest, r, 0, r.steps.firstOrNull()?.at ?: 0.0, r.meters, r.seconds)
-                if (Prefs.settings.value.voiceNav) speak?.invoke(if (first) "Starting route to ${dest.name}" else "Rerouting")
+                if (!quiet && Prefs.settings.value.voiceNav) speak?.invoke(if (first) "Starting route to ${dest.name}" else "Rerouting")
             }.onFailure {
+                if (quiet) return@onFailure
                 nav.value = (nav.value ?: NavState(dest)).copy(error = "Can't get a route. Checking again soon.")
             }
         }
@@ -133,6 +141,8 @@ object NavRepo {
         if (off > 50 && f.speedMps > 2) offCount++ else offCount = 0
         if (offCount >= 4 && now - lastRouteAt > 12_000) { route(false); return }
         if (off > 50) return
+        // Fresh traffic every 3 minutes, but not right before a turn
+        if (r.live && now - lastRouteAt > 180_000 && n.toNextM > 400) route(first = false, quiet = true)
 
         val remain = (r.meters - at).coerceAtLeast(0.0)
         val i = r.steps.indexOfFirst { it.at > at + 6 }.let { if (it < 0) r.steps.lastIndex else it }
@@ -185,6 +195,69 @@ object NavRepo {
             if (d < best) { best = d; at = r.along[i] + t * (r.along[i + 1] - r.along[i]); segment = i }
         }
         return at to best
+    }
+
+    private fun best(f: Fix, d: Place): Route {
+        val key = Prefs.settings.value.tomtomKey.trim()
+        if (key.isEmpty()) return fetch(f, d)
+        return try {
+            fetchTomTom(f, d, key).also { tomtomStatus.value = "TomTom live traffic is on" }
+        } catch (e: Exception) {
+            tomtomStatus.value = when (e.message) {
+                "HTTP 401", "HTTP 403" -> "TomTom didn't accept the key. Check it and try again."
+                "HTTP 429" -> "TomTom's free limit is used up for now"
+                else -> "Couldn't reach TomTom. Using times without traffic."
+            }
+            fetch(f, d)
+        }
+    }
+
+    private fun fetchTomTom(f: Fix, d: Place, key: String): Route {
+        val heading = if (f.hasBearing && f.speedMps > 3) "&vehicleHeading=${f.bearing.roundToInt() % 360}" else ""
+        val o = JSONObject(get(
+            "https://api.tomtom.com/routing/1/calculateRoute/${f.lat},${f.lon}:${d.lat},${d.lon}/json" +
+                "?key=${URLEncoder.encode(key, "UTF-8")}&traffic=true&travelMode=car&routeType=fastest&instructionsType=text&language=en-US$heading",
+        )).getJSONArray("routes").getJSONObject(0)
+        val sum = o.getJSONObject("summary")
+        val lat = ArrayList<Double>(); val lon = ArrayList<Double>()
+        val legs = o.getJSONArray("legs")
+        for (l in 0 until legs.length()) {
+            val p = legs.getJSONObject(l).getJSONArray("points")
+            for (i in 0 until p.length()) p.getJSONObject(i).let { lat += it.getDouble("latitude"); lon += it.getDouble("longitude") }
+        }
+        require(lat.size >= 2)
+        val along = measure(lat.toDoubleArray(), lon.toDoubleArray())
+        val scale = along.last() / sum.getDouble("lengthInMeters").coerceAtLeast(1.0)
+        val ins = o.optJSONObject("guidance")?.optJSONArray("instructions") ?: JSONArray()
+        val steps = (0 until ins.length()).map { ins.getJSONObject(it) }
+            .filter { it.optString("maneuver") !in setOf("DEPART", "FOLLOW", "WAYPOINT_REACHED") }
+            .map { i ->
+                val m = i.optString("maneuver")
+                val turn = when {
+                    m.startsWith("ARRIVE") -> Turn.ARRIVE
+                    "UTURN" in m -> Turn.UTURN
+                    "ROUNDABOUT" in m -> Turn.ROUNDABOUT
+                    m == "TURN_LEFT" || m == "SHARP_LEFT" -> Turn.LEFT
+                    m == "TURN_RIGHT" || m == "SHARP_RIGHT" -> Turn.RIGHT
+                    "LEFT" in m -> Turn.SLIGHT_LEFT
+                    "RIGHT" in m || m == "TAKE_EXIT" -> Turn.SLIGHT_RIGHT
+                    else -> Turn.STRAIGHT
+                }
+                val text = if (turn == Turn.ARRIVE) "Arrive at ${d.name}" else i.optString("message").ifBlank { "Continue" }
+                NavStep(text, turn, i.optDouble("routeOffsetInMeters", 0.0) * scale)
+            }.ifEmpty { listOf(NavStep("Arrive at ${d.name}", Turn.ARRIVE, along.last())) }
+        return Route(lat.toDoubleArray(), lon.toDoubleArray(), along, steps, sum.getDouble("travelTimeInSeconds"), true, sum.optInt("trafficDelayInSeconds", 0))
+    }
+
+    /** Meters from the start at each point. */
+    private fun measure(lat: DoubleArray, lon: DoubleArray): DoubleArray {
+        val along = DoubleArray(lat.size)
+        for (i in 1 until lat.size) {
+            val x = (lon[i] - lon[i - 1]) * cos(Math.toRadians(lat[i])) * 111_320.0
+            val y = (lat[i] - lat[i - 1]) * 110_540.0
+            along[i] = along[i - 1] + sqrt(x * x + y * y)
+        }
+        return along
     }
 
     private fun fetch(f: Fix, d: Place): Route {

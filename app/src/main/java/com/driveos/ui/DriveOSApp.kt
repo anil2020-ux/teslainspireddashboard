@@ -1,5 +1,6 @@
 package com.driveos.ui
 
+import com.driveos.data.Drivers
 import androidx.compose.runtime.LaunchedEffect
 import com.driveos.service.NavRepo
 import com.driveos.service.PhoneRepo
@@ -117,7 +118,8 @@ private fun Home(s: AppSettings) {
     var askLimit by remember { mutableStateOf(false) }
 
     // A launcher never closes on Back
-    BackHandler(true) { if (askLimit) askLimit = false else screen = Screen.MUSIC }
+    val asking by Drivers.asking.collectAsStateWithLifecycle()
+    BackHandler(true) { if (asking) Drivers.asking.value = false else if (askLimit) askLimit = false else screen = Screen.MUSIC }
 
     Box(Modifier.fillMaxSize()) {
         MapLayer(s, panelOpen = screen != Screen.MAP)
@@ -214,6 +216,8 @@ private fun Home(s: AppSettings) {
         LaunchedEffect(dial) { if (dial != null) screen = Screen.PHONE }
 
         if (askLimit) LimitPicker(s) { askLimit = false }
+
+        AnimatedVisibility(asking && call == null, enter = fadeIn(tween(200)), exit = fadeOut(tween(350))) { DriverPicker() }
     }
 }
 
@@ -243,6 +247,9 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onOpen: (Screen) -> Unit)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        val drivers by Drivers.list.collectAsStateWithLifecycle()
+        val driver by Drivers.active.collectAsStateWithLifecycle()
+        if (drivers.size > 1) Box(Modifier.tap("Driver: ${driver.name}. Change driver") { Drivers.asking.value = true }) { Avatar(driver, 40) }
         T(clock, 18, weight = FontWeight.SemiBold)
         Row(
             Modifier
@@ -408,6 +415,8 @@ private fun Dock(current: Screen, modifier: Modifier, onPick: (Screen) -> Unit) 
     val context = LocalContext.current
     val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     var vol by remember { mutableStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+    // Follow changes made with the unit's own knob or by switching driver
+    LaunchedEffect(Unit) { while (true) { delay(1000); vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC) } }
     fun step(dir: Int) {
         try { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0) } catch (_: SecurityException) {}
         vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC)

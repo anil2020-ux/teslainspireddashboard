@@ -69,7 +69,7 @@ import java.util.Calendar
 import kotlin.math.roundToInt
 
 private const val DAY_STYLE = "asset://map_day.json"     // made by scripts/make_map_styles.py
-private const val NIGHT_STYLE = "asset://map_night.json"
+private fun nightStyle(look: String) = "asset://map_" + when (look) { "Graphite" -> "graphite"; "Ocean" -> "ocean"; else -> "midnight" } + ".json"
 
 private fun nightNow(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 18 }
 
@@ -152,13 +152,13 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
     val night = when (s.mapTheme) { "Day" -> false; "Night" -> true; else -> autoNight }
     val traffic = trafficOn(s)
 
-    LaunchedEffect(map, night, traffic, s.tomtomKey, s.accent) {
+    LaunchedEffect(map, night, traffic, s.tomtomKey, s.accent, s.nightLook) {
         val m = map ?: return@LaunchedEffect
         fun line(id: String, color: Int, scale: Float) = LineLayer(id, "route").withProperties(
             PropertyFactory.lineColor(color), PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"),
             PropertyFactory.lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(12, 5f * scale), Expression.stop(16, 9f * scale), Expression.stop(18, 15f * scale))),
         )
-        m.setStyle(Style.Builder().fromUri(if (night) NIGHT_STYLE else DAY_STYLE)) { style ->
+        m.setStyle(Style.Builder().fromUri(if (night) nightStyle(s.nightLook) else DAY_STYLE)) { style ->
             if (traffic) {
                 val url = "https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${s.tomtomKey}"
                 style.addSource(RasterSource("traffic", TileSet("2.1.0", url), 256))

@@ -1,5 +1,6 @@
 package com.driveos.service
 
+import com.driveos.data.Drivers
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -51,6 +52,8 @@ class DriveService : Service(), LocationListener {
     private var gnssCallback: GnssStatus.Callback? = null
     private var btReceiver: BroadcastReceiver? = null
     private var weatherBusy = false
+    private var wakeReceiver: BroadcastReceiver? = null
+    private var sleptAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -60,6 +63,7 @@ class DriveService : Service(), LocationListener {
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         startLocation()
         registerBluetoothWatch()
+        registerWakeWatch()
         scope.launch {
             while (isActive) {
                 maybeRefreshWeather()
@@ -78,6 +82,7 @@ class DriveService : Service(), LocationListener {
         gnssCallback?.let { try { lm.unregisterGnssStatusCallback(it) } catch (_: Exception) {} }
         btReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
         NavRepo.speak = null
+        wakeReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
         alerts.release()
         scope.cancel()
         super.onDestroy()
@@ -169,6 +174,20 @@ class DriveService : Service(), LocationListener {
         } finally {
             weatherBusy = false
         }
+    }
+
+    /** Many units sleep with the ignition instead of shutting down. Ask who's driving when they wake. */
+    private fun registerWakeWatch() {
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val now = System.currentTimeMillis()
+                if (intent.action == Intent.ACTION_SCREEN_OFF) sleptAt = now
+                else if (sleptAt > 0 && now - sleptAt > 2 * 60_000) Drivers.ask()
+            }
+        }
+        val f = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) }
+        ContextCompat.registerReceiver(this, r, f, ContextCompat.RECEIVER_EXPORTED)
+        wakeReceiver = r
     }
 
     /** When a phone connects, optionally pull DriveOS back if Android Auto/CarPlay opened by itself. */

@@ -137,6 +137,7 @@ object Ic {
     val trips = line("trips", "M4 20V10M10 20V4M16 20v-7M21 20H3")
     val target = line("target", "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2v3M12 19v3M2 12h3M19 12h3")
     val search = line("search", "M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4-4")
+    val close = line("close", "M6 6l12 12M18 6L6 18")
     val plus = line("plus", "M12 5v14M5 12h14")
     val minus = line("minus", "M5 12h14")
     val sound = line("sound", "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6")

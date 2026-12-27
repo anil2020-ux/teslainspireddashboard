@@ -1,5 +1,8 @@
 package com.driveos.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import com.driveos.service.NavRepo
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -58,7 +61,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private enum class Tab(val label: String) {
-    ALERTS("Speed alerts"), MAP("Map & marker"), DISPLAY("Display"), VEHICLE("Vehicle"), COMPAT("Compatibility"), ABOUT("About")
+    ALERTS("Speed alerts"), DRIVERS("Drivers"), MAP("Map & marker"), DISPLAY("Display"), VEHICLE("Vehicle"), COMPAT("Compatibility"), ABOUT("About")
 }
 
 @Composable
@@ -91,6 +94,7 @@ fun SettingsScreen(s: AppSettings, modifier: Modifier, onDone: () -> Unit) {
                 T(tab.label, 22, weight = FontWeight.Bold)
                 when (tab) {
                     Tab.ALERTS -> AlertsTab(s)
+                    Tab.DRIVERS -> DriversTab()
                     Tab.MAP -> MapTab(s)
                     Tab.DISPLAY -> DisplayTab(s)
                     Tab.VEHICLE -> VehicleTab(s)
@@ -171,8 +175,41 @@ private fun AlertsTab(s: AppSettings) {
     }
 }
 
+private val LOOKS = listOf(
+    Triple("Midnight", Color(0xFF17181A), Color(0xFF6C727A)),
+    Triple("Graphite", Color(0xFF2A2D32), Color(0xFF8D95A1)),
+    Triple("Ocean", Color(0xFF151B24), Color(0xFF55667B)),
+)
+
+/** Little map previews to pick from. */
+@Composable
+private fun LookPicker(s: AppSettings) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LOOKS.forEach { (name, bg, road) ->
+            val on = s.nightLook == name
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Canvas(
+                    Modifier.size(112.dp, 70.dp).tap("$name map") { Prefs.update { it.copy(nightLook = name, mapTheme = if (it.mapTheme == "Day") "Night" else it.mapTheme) } }
+                        .clip(RoundedCornerShape(14.dp)).background(bg)
+                        .border(2.dp, if (on) LocalAccent.current else Color(0x33FFFFFF), RoundedCornerShape(14.dp)),
+                ) {
+                    val w = size.width; val h = size.height
+                    val soft = road.copy(alpha = 0.45f)
+                    drawLine(soft, Offset(0f, h * .3f), Offset(w, h * .12f), 3.dp.toPx())
+                    drawLine(soft, Offset(0f, h * .95f), Offset(w, h * .72f), 3.dp.toPx())
+                    drawLine(soft, Offset(w * .22f, 0f), Offset(w * .3f, h), 3.dp.toPx())
+                    drawLine(road, Offset(w * .62f, 0f), Offset(w * .52f, h), 7.dp.toPx())
+                    drawLine(Color(s.accent), Offset(w * .575f, h * .45f), Offset(w * .52f, h), 5.dp.toPx())
+                }
+                T(name, 13, if (on) C.text else C.dim)
+            }
+        }
+    }
+}
+
 @Composable
 private fun MapTab(s: AppSettings) {
+    SettingRow("Night map look") { LookPicker(s) }
     SettingRow("Marker shape") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Marker(s, Modifier.size(120.dp))
@@ -197,9 +234,11 @@ private fun MapTab(s: AppSettings) {
     SettingRow("Zoom out with speed", "See farther ahead on the highway") {
         Toggle(s.zoomWithSpeed, "Zoom out with speed") { on -> Prefs.update { it.copy(zoomWithSpeed = on) } }
     }
-    SettingRow("Live traffic", if (s.tomtomKey.isBlank()) "Add a free TomTom key below first" else "Traffic by TomTom") {
+    SettingRow("Live traffic", if (s.tomtomKey.isBlank()) "Traffic colors on the map. Add a free TomTom key below first" else "Traffic colors on the map") {
         Toggle(s.traffic, "Live traffic") { on -> Prefs.update { it.copy(traffic = on) } }
     }
+    val tomtom by NavRepo.tomtomStatus.collectAsStateWithLifecycle()
+    SettingRow("Arrival times", if (s.tomtomKey.isBlank()) "Without a TomTom key these are estimates with no traffic" else tomtom) {}
     Field("TomTom API key (free at developer.tomtom.com)", s.tomtomKey, Modifier.padding(vertical = 14.dp)) { v ->
         Prefs.update { it.copy(tomtomKey = v, traffic = v.isNotBlank()) }
     }

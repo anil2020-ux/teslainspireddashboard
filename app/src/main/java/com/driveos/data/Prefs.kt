@@ -30,6 +30,7 @@ data class AppSettings(
     val markerColor: Long = 0xFFE5484D,
     val markerSize: Int = 110,
     val headingUp: Boolean = true,
+    val nightLook: String = "Midnight", // Midnight, Graphite, Ocean
     val mapTheme: String = "Night",   // Day, Night, Auto
     val zoomWithSpeed: Boolean = true,
     val mapZoom: Float = 0f,          // set with the + and - buttons on the map
@@ -53,14 +54,30 @@ data class AppSettings(
 )
 
 object Prefs {
-    private lateinit var sp: SharedPreferences
+    private lateinit var sp: SharedPreferences   // the car, and the owner's own settings
+    private lateinit var me: SharedPreferences   // whoever is driving
     private val _settings = MutableStateFlow(AppSettings())
     val settings: StateFlow<AppSettings> = _settings
 
     fun init(context: Context) {
         sp = context.getSharedPreferences("driveos", Context.MODE_PRIVATE)
+        me = sp
+        Drivers.init(context)
+    }
+
+    private fun file(id: String) = "driveos_$id"
+
+    fun openDriver(context: Context, id: String) {
+        me = if (id == "owner") sp else context.getSharedPreferences(file(id), Context.MODE_PRIVATE)
         _settings.value = load()
     }
+
+    fun deleteDriver(context: Context, id: String) { if (id != "owner") context.deleteSharedPreferences(file(id)) }
+
+    fun car(key: String, default: String): String = sp.getString(key, default) ?: default
+    fun setCar(key: String, value: String) { sp.edit().putString(key, value).apply() }
+    fun mediaVolume(): Int = me.getInt("media_volume", -1)
+    fun setMediaVolume(percent: Int) { me.edit().putInt("media_volume", percent).apply() }
 
     fun update(change: (AppSettings) -> AppSettings) {
         val next = change(_settings.value)
@@ -72,8 +89,8 @@ object Prefs {
     fun totalMiles(): Double = sp.getFloat("total_miles", 0f).toDouble()
     fun setTotalMiles(v: Double) { sp.edit().putFloat("total_miles", v.toFloat()).apply() }
 
-    fun recentPlaces(): String = sp.getString("recent_places", "[]") ?: "[]"
-    fun setRecentPlaces(json: String) { sp.edit().putString("recent_places", json).apply() }
+    fun recentPlaces(): String = me.getString("recent_places", "[]") ?: "[]"
+    fun setRecentPlaces(json: String) { me.edit().putString("recent_places", json).apply() }
 
     // ---- Speed limits the user set by hand, per OpenStreetMap road id ----
     fun limitOverrides(): Map<Long, Int> =
@@ -93,28 +110,29 @@ object Prefs {
     private fun load(): AppSettings {
         val d = AppSettings()
         return AppSettings(
-            fullScreen = sp.getBoolean("fullScreen", d.fullScreen),
-            brightness = sp.getInt("brightness", d.brightness),
-            voiceNav = sp.getBoolean("voiceNav", d.voiceNav),
-            statusIcons = sp.getBoolean("statusIcons", d.statusIcons),
-            clock24 = sp.getBoolean("clock24", d.clock24),
-            metric = sp.getBoolean("metric", d.metric),
-            accent = sp.getLong("accent", d.accent),
-            speedWarn = sp.getBoolean("speedWarn", d.speedWarn),
-            tolerance = sp.getInt("tolerance", d.tolerance),
-            sound = (sp.getString("sound", d.sound) ?: d.sound).let { if (it == "Beep") "Ding" else it },
-            repeatSec = sp.getInt("repeatSec", d.repeatSec),
-            warnVolume = sp.getInt("warnVolume", d.warnVolume),
-            duck = sp.getBoolean("duck", d.duck),
-            showSign = sp.getBoolean("showSign", d.showSign),
-            markerShape = sp.getString("markerShape", d.markerShape) ?: d.markerShape,
-            markerColor = sp.getLong("markerColor", d.markerColor),
-            markerSize = sp.getInt("markerSize", d.markerSize),
-            headingUp = sp.getBoolean("headingUp", d.headingUp),
-            mapTheme = sp.getString("mapTheme", d.mapTheme) ?: d.mapTheme,
-            zoomWithSpeed = sp.getBoolean("zoomWithSpeed", d.zoomWithSpeed),
-            mapZoom = sp.getFloat("mapZoom", d.mapZoom),
-            traffic = sp.getBoolean("traffic", d.traffic),
+            fullScreen = me.getBoolean("fullScreen", d.fullScreen),
+            brightness = me.getInt("brightness", d.brightness),
+            voiceNav = me.getBoolean("voiceNav", d.voiceNav),
+            statusIcons = me.getBoolean("statusIcons", d.statusIcons),
+            clock24 = me.getBoolean("clock24", d.clock24),
+            metric = me.getBoolean("metric", d.metric),
+            accent = me.getLong("accent", d.accent),
+            speedWarn = me.getBoolean("speedWarn", d.speedWarn),
+            tolerance = me.getInt("tolerance", d.tolerance),
+            sound = (me.getString("sound", d.sound) ?: d.sound).let { if (it == "Beep") "Ding" else it },
+            repeatSec = me.getInt("repeatSec", d.repeatSec),
+            warnVolume = me.getInt("warnVolume", d.warnVolume),
+            duck = me.getBoolean("duck", d.duck),
+            showSign = me.getBoolean("showSign", d.showSign),
+            markerShape = me.getString("markerShape", d.markerShape) ?: d.markerShape,
+            markerColor = me.getLong("markerColor", d.markerColor),
+            markerSize = me.getInt("markerSize", d.markerSize),
+            headingUp = me.getBoolean("headingUp", d.headingUp),
+            nightLook = me.getString("nightLook", d.nightLook) ?: d.nightLook,
+            mapTheme = me.getString("mapTheme", d.mapTheme) ?: d.mapTheme,
+            zoomWithSpeed = me.getBoolean("zoomWithSpeed", d.zoomWithSpeed),
+            mapZoom = me.getFloat("mapZoom", d.mapZoom),
+            traffic = me.getBoolean("traffic", !sp.getString("tomtomKey", "").isNullOrBlank()),
             tomtomKey = sp.getString("tomtomKey", d.tomtomKey) ?: d.tomtomKey,
             vehicleName = sp.getString("vehicleName", d.vehicleName) ?: d.vehicleName,
             tankGal = sp.getFloat("tankGal", d.tankGal),
@@ -122,16 +140,16 @@ object Prefs {
             odometerBase = sp.getFloat("odometerBase", d.odometerBase),
             odometerBaseTotal = sp.getFloat("odometerBaseTotal", d.odometerBaseTotal),
             fillTotal = sp.getFloat("fillTotal", d.fillTotal),
-            lowFuelAlert = sp.getBoolean("lowFuelAlert", d.lowFuelAlert),
-            showRange = sp.getBoolean("showRange", d.showRange),
-            showMpg = sp.getBoolean("showMpg", d.showMpg),
+            lowFuelAlert = me.getBoolean("lowFuelAlert", d.lowFuelAlert),
+            showRange = me.getBoolean("showRange", d.showRange),
+            showMpg = me.getBoolean("showMpg", d.showMpg),
             projectionPackage = sp.getString("projectionPackage", d.projectionPackage) ?: d.projectionPackage,
             returnGuard = sp.getBoolean("returnGuard", d.returnGuard),
         )
     }
 
     private fun save(s: AppSettings) {
-        sp.edit()
+        me.edit()
             .putBoolean("fullScreen", s.fullScreen)
             .putInt("brightness", s.brightness)
             .putBoolean("voiceNav", s.voiceNav)
@@ -150,10 +168,17 @@ object Prefs {
             .putLong("markerColor", s.markerColor)
             .putInt("markerSize", s.markerSize)
             .putBoolean("headingUp", s.headingUp)
+            .putString("nightLook", s.nightLook)
             .putString("mapTheme", s.mapTheme)
             .putBoolean("zoomWithSpeed", s.zoomWithSpeed)
             .putFloat("mapZoom", s.mapZoom)
             .putBoolean("traffic", s.traffic)
+            .putBoolean("lowFuelAlert", s.lowFuelAlert)
+            .putBoolean("showRange", s.showRange)
+            .putBoolean("showMpg", s.showMpg)
+            .apply()
+        // Belongs to the car, shared by every driver
+        sp.edit()
             .putString("tomtomKey", s.tomtomKey)
             .putString("vehicleName", s.vehicleName)
             .putFloat("tankGal", s.tankGal)
@@ -161,9 +186,6 @@ object Prefs {
             .putFloat("odometerBase", s.odometerBase)
             .putFloat("odometerBaseTotal", s.odometerBaseTotal)
             .putFloat("fillTotal", s.fillTotal)
-            .putBoolean("lowFuelAlert", s.lowFuelAlert)
-            .putBoolean("showRange", s.showRange)
-            .putBoolean("showMpg", s.showMpg)
             .putString("projectionPackage", s.projectionPackage)
             .putBoolean("returnGuard", s.returnGuard)
             .apply()
