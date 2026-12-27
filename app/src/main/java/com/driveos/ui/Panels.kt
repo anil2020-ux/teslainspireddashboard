@@ -106,9 +106,15 @@ fun MusicPanel() {
         return
     }
 
-    val position by produceState(0L, n) {
+    var position by remember(n) {
+        mutableStateOf(when {
+            n == null -> 0L
+            else -> n.positionMs
+        })
+    }
+    LaunchedEffect(n) {
         while (true) {
-            value = when {
+            position = when {
                 n == null -> 0L
                 n.playing && n.positionAt > 0 ->
                     n.positionMs + ((SystemClock.elapsedRealtime() - n.positionAt) * n.speed).toLong()

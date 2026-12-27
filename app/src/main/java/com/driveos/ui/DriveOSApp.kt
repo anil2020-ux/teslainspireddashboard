@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.driveos.data.AppSettings
 import com.driveos.data.DriveState
@@ -113,6 +115,12 @@ fun DriveOSApp() {
 private fun Home(s: AppSettings) {
     var screen by rememberSaveable { mutableStateOf(Screen.MUSIC) }
     var askLimit by remember { mutableStateOf(false) }
+    var booting by rememberSaveable { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        delay(720)
+        booting = false
+    }
 
     // A launcher never closes on Back
     BackHandler(true) { if (askLimit) askLimit = false else screen = Screen.MUSIC }
@@ -202,6 +210,28 @@ private fun Home(s: AppSettings) {
         Dock(screen, Modifier.align(Alignment.BottomStart)) { screen = it }
 
         if (askLimit) LimitPicker(s) { askLimit = false }
+
+        AnimatedVisibility(
+            booting,
+            Modifier.fillMaxSize().zIndex(10f),
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(420)),
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF182B46), C.dock),
+                        radius = 880f,
+                    ),
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    T("DRIVEOS", 32, weight = FontWeight.Bold, align = TextAlign.Center)
+                    T("CONNECTED DRIVE", 12, LocalAccent.current, FontWeight.SemiBold, align = TextAlign.Center)
+                }
+            }
+        }
     }
 }
 
@@ -211,9 +241,12 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onWeather: () -> Unit) {
     val weather by DriveState.weather.collectAsStateWithLifecycle()
     val sats by DriveState.satellites.collectAsStateWithLifecycle()
     val gpsOn by DriveState.gpsEnabled.collectAsStateWithLifecycle()
-    val clock by produceState("", s.clock24) {
+    var clock by remember(s.clock24) {
+        mutableStateOf(DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date()).toString())
+    }
+    LaunchedEffect(s.clock24) {
         while (true) {
-            value = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date()).toString()
+            clock = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date()).toString()
             delay(1000)
         }
     }
@@ -281,6 +314,11 @@ private fun DriveCard(s: AppSettings, onSetLimit: () -> Unit) {
         Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 22.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            T("LIVE DRIVE", 11, LocalAccent.current, FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            T(if (f == null) "WAITING FOR GPS" else "GPS CONNECTED", 11, if (f == null) C.dim else C.green, FontWeight.Medium)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text(
