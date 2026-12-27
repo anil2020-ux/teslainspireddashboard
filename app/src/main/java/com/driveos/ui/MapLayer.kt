@@ -208,7 +208,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     }
 
     // Move with the car
-    LaunchedEffect(map, fix, route, follow, panelOpen, navigating, s.headingUp, s.zoomWithSpeed, s.mapZoom) {
+    LaunchedEffect(map, fix, route, follow, navigating, s.headingUp, s.zoomWithSpeed, s.mapZoom, s.carX, s.carY) {
         val m = map ?: return@LaunchedEffect
         val f = fix ?: return@LaunchedEffect
         if (f.hasBearing && f.speedMps > 1f) lastBearing[0] = f.bearing
@@ -225,13 +225,10 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         val speed = if (s.zoomWithSpeed) (f.mph / 75f).coerceIn(0f, 1f).toDouble() else 0.0
         val zoom = if (navigating) 18.0 + s.mapZoom.coerceIn(-1f, 1f) - speed * 1.6 else 17.0 + s.mapZoom.coerceIn(-2f, 2f) + if (s.zoomWithSpeed) 0.6 - speed * 1.8 else 0.0
         val headingUp = s.headingUp || navigating
-        val left = if (!navigating) 300 else if (panelOpen) 200 else 0
-        val pad = with(density) {
-            doubleArrayOf(
-                left.dp.toPx().toDouble(), (if (navigating) 340 else 260).dp.toPx().toDouble(),
-                (if (panelOpen) 440 else 0).dp.toPx().toDouble(), 80.dp.toPx().toDouble(),
-            )
-        }
+        // The car sits in the middle of the screen, moved by however much Settings says
+        val dx = s.carX / 100.0 * mapView.width * 0.3
+        val dy = s.carY / 100.0 * mapView.height * 0.3
+        val pad = doubleArrayOf(maxOf(0.0, 2 * dx), maxOf(0.0, 2 * dy), maxOf(0.0, -2 * dx), maxOf(0.0, -2 * dy))
         val pos = CameraPosition.Builder()
             .target(LatLng(f.lat, f.lon))
             .zoom(zoom)

@@ -3,6 +3,7 @@ package com.driveos.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,9 +35,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.MediaMetadata
 import com.driveos.service.BitChordBridge
 import com.driveos.service.BitChordLibrary
+import com.driveos.service.MediaRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URL
@@ -77,11 +78,11 @@ fun BitChordView(base: Color, onClose: () -> Unit) {
                     Row(
                         Modifier.fillMaxWidth().tap("${md.title}") {
                             if (folderRow) { q = ""; BitChordLibrary.open(item) }
-                            else { BitChordLibrary.play(item); onClose() }
+                            else { MediaRepo.pauseOthers(BitChordBridge.PACKAGE); BitChordLibrary.play(item); onClose() }
                         }.clip(RoundedCornerShape(18.dp)).background(C.tile).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Cover(context, md)
+                        Cover(null, md.artworkData, md.artworkUri)
                         Column(Modifier.weight(1f)) {
                             T(md.title?.toString() ?: "Untitled", 18, weight = FontWeight.Medium, maxLines = 1)
                             val by = (md.artist ?: md.subtitle)?.toString()
@@ -95,10 +96,12 @@ fun BitChordView(base: Color, onClose: () -> Unit) {
     }
 }
 
+/** A song's picture, from whatever the music app hands over. */
 @Composable
-private fun Cover(context: Context, md: MediaMetadata) {
-    val art by produceState<Bitmap?>(null, md.artworkUri, md.artworkData) {
-        value = withContext(Dispatchers.IO) { runCatching { load(context, md) }.getOrNull() }
+fun Cover(bitmap: Bitmap?, data: ByteArray?, uri: Uri?) {
+    val context = LocalContext.current
+    val art by produceState(bitmap, bitmap, data, uri) {
+        if (bitmap == null) value = withContext(Dispatchers.IO) { runCatching { load(context, data, uri) }.getOrNull() }
     }
     Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(C.button), contentAlignment = Alignment.Center) {
         val cover = art
@@ -107,10 +110,10 @@ private fun Cover(context: Context, md: MediaMetadata) {
     }
 }
 
-private fun load(context: Context, md: MediaMetadata): Bitmap? {
+private fun load(context: Context, data: ByteArray?, uri: Uri?): Bitmap? {
     val small = BitmapFactory.Options().apply { inSampleSize = 2 }
-    md.artworkData?.let { return BitmapFactory.decodeByteArray(it, 0, it.size, small) }
-    val uri = md.artworkUri ?: return null
+    data?.let { return BitmapFactory.decodeByteArray(it, 0, it.size, small) }
+    if (uri == null) return null
     val stream = if (uri.scheme?.startsWith("http") == true) URL(uri.toString()).openStream() else context.contentResolver.openInputStream(uri)
     return stream?.use { BitmapFactory.decodeStream(it, null, small) }
 }

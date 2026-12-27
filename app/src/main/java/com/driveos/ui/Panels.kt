@@ -169,9 +169,19 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
                 Brush.verticalGradient(0f to Color.Transparent, 0.32f to base.copy(alpha = 0.05f), 0.6f to base.copy(alpha = 0.93f), 0.7f to base),
             ),
         )
-        Box(Modifier.align(Alignment.TopCenter).padding(14.dp).clip(CircleShape).background(Color(0xB20B1016))) {
-            Tabs(listOf(if (bitChord) "BitChord" else "This unit", "Phone"), if (phone) 1 else 0) {
-                MediaRepo.switchSource(context.applicationContext, if (it == 1) "Phone" else "BitChord")
+        Column(Modifier.align(Alignment.TopCenter).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.clip(CircleShape).background(Color(0xB20B1016))) {
+                Tabs(listOf("This device", "Phone"), if (phone) 1 else 0) {
+                    MediaRepo.switchSource(context.applicationContext, if (it == 1) "Phone" else "BitChord")
+                }
+            }
+            if (bitChord && !phone) Row(
+                Modifier.fillMaxWidth().tap("Search for music") { browsing = true }
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC0B1016)).padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Glyph(Ic.search, 20.dp, C.text)
+                T("Search songs or artists", 16, C.dim)
             }
         }
         Column(
@@ -183,7 +193,7 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
                 T(n?.artist ?: when {
                     n != null -> " "
                     phone -> "Connect your phone over Bluetooth, then press play on it"
-                    bitChord -> "Search BitChord to pick a song"
+                    bitChord -> "Search above to pick a song"
                     else -> "Start music in any app"
                 }, 16, Color(0xD9FFFFFF), maxLines = 1)
             }
@@ -219,16 +229,15 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
             }
             // One quiet line: the next song. Tap for the rest.
             val next = n?.queue?.firstOrNull()
-            if (n != null && (n.all.isNotEmpty() || n.canSearch)) Row(
+            if (n != null && n.queue.isNotEmpty()) Row(
                 Modifier.fillMaxWidth().tap("Show up next") { showQueue = true }
                     .clip(RoundedCornerShape(18.dp)).background(C.tile).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 T("Up next", 13, C.dim, FontWeight.SemiBold)
-                T(next?.title ?: "Find a song", 15, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
-                Glyph(Ic.search, 20.dp, C.dim)
+                T(next?.title ?: "", 15, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                T("${n.queue.size}", 13, C.dim)
             }
-            if (bitChord && !phone) Btn("Search BitChord", Modifier.fillMaxWidth(), height = 46.dp) { browsing = true }
             if (phone && n == null) Btn("Bluetooth", Modifier.fillMaxWidth(), height = 46.dp) { onConnect() }
         }
     }
@@ -236,50 +245,23 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
 
 @Composable
 private fun QueueView(n: NowPlaying, base: Color, onClose: () -> Unit) {
-    var q by rememberSaveable { mutableStateOf("") }
-    val text = q.trim()
-    val typing = q.isNotEmpty()
-    // Searching looks through the whole list, songs already played too
-    val list = if (text.isEmpty()) n.queue else n.all.filter {
-        it.title.contains(text, ignoreCase = true) || it.subtitle?.contains(text, ignoreCase = true) == true
-    }
-    fun search() { if (n.canSearch && text.isNotEmpty()) { MediaRepo.playSearch(text); onClose() } }
-
     Column(Modifier.fillMaxSize().background(base).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!typing) Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 6.dp)) {
                 T("Up next", 24, weight = FontWeight.SemiBold)
                 T(n.sourceName ?: "Now playing", 13, C.dim, maxLines = 1)
             }
             IconBtn(Ic.close, "Back to the player", size = 56.dp, background = C.button, corner = 28.dp) { onClose() }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Input(q, "Search songs or artists", Modifier.weight(1f), onDone = { search() }) { q = it }
-            if (typing) IconBtn(Ic.close, "Clear search", size = 50.dp, background = C.button, corner = 16.dp) { q = "" }
-        }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (n.canSearch && text.isNotEmpty()) item {
-                Row(
-                    Modifier.fillMaxWidth().tap("Play $text") { search() }
-                        .clip(RoundedCornerShape(18.dp)).background(LocalAccent.current).padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Glyph(Ic.play, 22.dp, C.onAccent)
-                    T("Play \"$text\" in ${n.sourceName ?: "music app"}", 16, C.onAccent, FontWeight.SemiBold, maxLines = 1)
-                }
-            }
-            if (list.isEmpty()) item { T(if (text.isEmpty()) "Nothing queued" else "Not in this list", 15, C.dim) }
-            items(list) { track ->
+            if (n.queue.isEmpty()) item { T("Nothing queued", 15, C.dim) }
+            items(n.queue) { track ->
                 Row(
                     Modifier.fillMaxWidth().tap("Play ${track.title}") { MediaRepo.playQueueItem(track.id); onClose() }
                         .clip(RoundedCornerShape(18.dp)).background(C.tile).padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(C.button), contentAlignment = Alignment.Center) {
-                        val cover = track.art
-                        if (cover != null) Image(remember(cover) { cover.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else Glyph(Ic.music, 22.dp, C.dim)
-                    }
+                    Cover(track.art, null, track.artUri)
                     Column(Modifier.weight(1f)) {
                         T(track.title, 18, weight = FontWeight.Medium, maxLines = 1)
                         if (!track.subtitle.isNullOrBlank()) T(track.subtitle, 14, C.dim, maxLines = 1)
@@ -287,8 +269,8 @@ private fun QueueView(n: NowPlaying, base: Color, onClose: () -> Unit) {
                 }
             }
         }
-        // What's playing stays in reach, except while the keyboard is up
-        if (!typing) Row(
+        // What's playing stays in reach
+        Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0x59000000)).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

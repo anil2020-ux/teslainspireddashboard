@@ -1,5 +1,6 @@
 package com.driveos.service
 
+import android.net.Uri
 import com.driveos.data.Prefs
 import android.content.ComponentName
 import android.content.Context
@@ -36,7 +37,7 @@ data class NowPlaying(
     val canSearch: Boolean = false,                 // the music app can play a song by name
 )
 
-data class QueueTrack(val id: Long, val title: String, val subtitle: String?, val art: Bitmap? = null)
+data class QueueTrack(val id: Long, val title: String, val subtitle: String?, val art: Bitmap? = null, val artUri: Uri? = null)
 
 /** Follows whatever music app is playing (Bluetooth from the phone, Spotify, radio app...). */
 object MediaRepo {
@@ -83,7 +84,8 @@ object MediaRepo {
     }
 
     private fun pick(list: List<MediaController>?) {
-        val wanted = list?.filter { fromSource(it.packageName) }
+        // BitChord goes first when nothing is playing
+        val wanted = list?.filter { fromSource(it.packageName) }?.sortedBy { it.packageName != BitChordBridge.PACKAGE }
         val c = wanted?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: wanted?.firstOrNull()
         if (c?.sessionToken != controller?.sessionToken) {
             controller?.unregisterCallback(callback)
@@ -97,9 +99,11 @@ object MediaRepo {
     private fun fromSource(pkg: String): Boolean {
         val phone = listOf("bluetooth", "btmusic", ".bt.").any { pkg.contains(it) }
         if (Prefs.settings.value.musicSource == "Phone") return phone
-        val context = controllerContext ?: return true
-        return if (BitChordBridge.isInstalled(context)) pkg == BitChordBridge.PACKAGE else !phone
+        return !phone
     }
+
+    /** Before playing something from BitChord, so two apps never play at once. */
+    fun pauseOthers(keep: String) { if (controller?.packageName != keep) controller?.transportControls?.pause() }
 
     /** Switching source stops the one you were hearing. */
     fun switchSource(context: Context, source: String) {
@@ -148,6 +152,7 @@ object MediaRepo {
         title = item.description.title?.toString() ?: "Untitled",
         subtitle = item.description.subtitle?.toString() ?: item.description.description?.toString(),
         art = item.description.iconBitmap,
+        artUri = item.description.iconUri,
     )
 
     /** Ask the music app to find a song or artist and play it. */

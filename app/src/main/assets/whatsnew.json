@@ -1,5 +1,14 @@
 [
   {
+    "code": 8,
+    "name": "0.7.0",
+    "features": [
+      "The car sits in the middle of the screen, and you can move it in Settings > Map & marker",
+      "A search bar on the music player shows songs from BitChord as you type",
+      "Song pictures in Up next"
+    ]
+  },
+  {
     "code": 7,
     "name": "0.6.0",
     "features": [

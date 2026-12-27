@@ -226,6 +226,12 @@ private fun MapTab(s: AppSettings) {
     SettingRow("Marker size") {
         NumberSlider("Marker size", s.markerSize, 70..150) { v -> Prefs.update { it.copy(markerSize = v) } }
     }
+    SettingRow("Car left or right", "0% is the middle of the screen") {
+        NumberSlider("Car left or right", s.carX, -100..100) { v -> Prefs.update { it.copy(carX = v) } }
+    }
+    SettingRow("Car up or down", "Move it down to see more road ahead") {
+        NumberSlider("Car up or down", s.carY, -100..100) { v -> Prefs.update { it.copy(carY = v) } }
+    }
     SettingRow("Map direction") {
         Pills(listOf("Heading up" to true, "North up" to false), s.headingUp) { v -> Prefs.update { it.copy(headingUp = v) } }
     }
