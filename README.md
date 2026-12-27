@@ -4,7 +4,7 @@ Full-screen Android launcher for aftermarket car head units (Android 8+). Live m
 alerts, mileage log, music, phone, weather, and Android Auto/CarPlay on demand.
 
 ## Install
-1. GitHub > Actions > latest green "Build APK" run > download `DriveOS-debug-apk` and unzip it.
+1. Open the repo's Releases page and download `DriveOS.apk`. It updates after every build.
 2. Copy the APK to the head unit (USB stick works) and open it.
 3. Allow location and nearby devices, then Settings > Display > Choose Home app > DriveOS.
 4. Settings > Compatibility shows what still needs access.
