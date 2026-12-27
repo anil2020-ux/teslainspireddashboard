@@ -62,5 +62,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // Map rendering (open source, no API key)
-    implementation("org.maplibre.gl:android-sdk-opengl:12.3.1")
+    implementation((findProperty("mapLib") as String?) ?: "org.maplibre.gl:android-sdk-opengl:12.3.1")
 }

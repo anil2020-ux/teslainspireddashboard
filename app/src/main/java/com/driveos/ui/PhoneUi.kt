@@ -98,7 +98,7 @@ fun PhonePanel() {
             if (can) Row(
                 Modifier.fillMaxWidth().tap { pending = null; PhoneRepo.setupIntent(context)?.let { role.launch(it) } }
                     .clip(RoundedCornerShape(16.dp)).background(LocalAccent.current.copy(alpha = 0.28f)).padding(horizontal = 14.dp, vertical = 9.dp),
-            ) { T("Tap to make DriveOS the phone app, so calls stay on this screen", 13) }
+            ) { T("Keep calls on this screen", 14, modifier = Modifier.weight(1f)); T("Set up", 14, weight = FontWeight.SemiBold) }
             else T("Calling here needs a device with its own phone service. On many car units it lives inside the maker's Bluetooth app.", 13, C.dim)
         }
         when (tab) {
@@ -106,7 +106,7 @@ fun PhonePanel() {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     T(number.ifEmpty { "Enter a number" }, if (number.isEmpty()) 17 else if (number.length > 12) 24 else 30, if (number.isEmpty()) C.dim else C.text, FontWeight.Medium, maxLines = 1)
                 }
-                Keys(68) { if (number.length < 18) number += it }
+                Keys(if (ready) 68 else 60) { if (number.length < 18) number += it }
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.size(68.dp))
                     IconBtn(Ic.phone, "Call", size = 68.dp, iconSize = 30.dp, background = CallGreen, tint = Color(0xFF04220F), corner = 34.dp) { call(number) }

@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -370,13 +371,14 @@ fun Tabs(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
 /** Plain text box that reports every keystroke. */
 @Composable
 fun Input(value: String, hint: String, modifier: Modifier = Modifier, password: Boolean = false, onDone: () -> Unit = {}, onChange: (String) -> Unit) {
-    val focus = LocalFocusManager.current
+    // Hide the keyboard but keep focus: clearing it would let the Enter key press another button
+    val keyboard = LocalSoftwareKeyboardController.current
     BasicTextField(
         value = value, onValueChange = onChange, singleLine = true, modifier = modifier,
         textStyle = BaseText.copy(color = C.text, fontSize = 17.sp), cursorBrush = SolidColor(C.text),
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text, imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onDone() }),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); onDone() }),
         decorationBox = { inner ->
             Box(
                 Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(C.button).padding(horizontal = 16.dp),
