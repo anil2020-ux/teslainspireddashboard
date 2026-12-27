@@ -291,7 +291,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         if (!placed) { placed = true; m.moveCamera(update) } else {
             // Glide for as long as the GPS takes to send the next reading, so the map doesn't stop and start
             val gap = f.time - lastFixTime[0]
-            m.easeCamera(update, if (gap in 1..1500) gap.toInt().coerceAtLeast(400) else 1000, false)
+            m.easeCamera(update, if (gap in 1..2000) (gap * 1.15).toInt().coerceIn(400, 2000) else 1100, false)
         }
         lastFixTime[0] = f.time
         updateMarker(m)

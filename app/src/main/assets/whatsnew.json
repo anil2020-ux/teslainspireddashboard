@@ -1,5 +1,14 @@
 [
   {
+    "code": 16,
+    "name": "0.9.6",
+    "features": [
+      "Smoother driving: the map glides without pausing and the speed counts up and down",
+      "Cards fade and slide between driving, route picking and navigation",
+      "The next instruction and lane arrows slide in softly"
+    ]
+  },
+  {
     "code": 15,
     "name": "0.9.5",
     "features": [

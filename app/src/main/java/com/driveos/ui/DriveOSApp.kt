@@ -1,5 +1,7 @@
 package com.driveos.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
 import com.driveos.service.Updater
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -148,17 +150,32 @@ private fun Home(s: AppSettings) {
                 val quicker by NavRepo.faster.collectAsStateWithLifecycle()
                 val rightEdge = if (screen == Screen.MAP) 16.dp else 452.dp
                 val choosing = pv
-                if (choosing != null) {
-                    // Picking a route: the choices on the left, all of them drawn on the map
-                    RouteChooser(choosing, s, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 64.dp, bottom = 96.dp).width(396.dp).fillMaxHeight())
-                    SpeedCluster(s, Modifier.align(Alignment.TopEnd).padding(end = rightEdge, top = 64.dp)) { askLimit = true }
-                } else if (n != null) {
-                    // Following a route: next turn top left, arrival bottom left, speed top right
-                    NavGuide(n, s, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 64.dp).width(396.dp))
-                    ArrivalCard(n, s, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp).width(396.dp))
-                    SpeedCluster(s, Modifier.align(Alignment.TopEnd).padding(end = rightEdge, top = 64.dp)) { askLimit = true }
-                } else {
-                    DriveCard(s, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp).width(304.dp)) { askLimit = true }
+                // Driving, navigating and route picking fade into each other. The last values are kept while fading out.
+                var lastNav by remember { mutableStateOf(n) }
+                var lastChoosing by remember { mutableStateOf(choosing) }
+                SideEffect { if (n != null) lastNav = n; if (choosing != null) lastChoosing = choosing }
+                AnimatedContent(
+                    if (choosing != null) 2 else if (n != null) 1 else 0,
+                    Modifier.fillMaxSize(),
+                    transitionSpec = { (fadeIn(tween(280, 80)) + slideInHorizontally(tween(320)) { -it / 40 }) togetherWith fadeOut(tween(160)) },
+                    label = "cards",
+                ) { mode ->
+                    Box(Modifier.fillMaxSize()) {
+                        val pick = choosing ?: lastChoosing
+                        val route = n ?: lastNav
+                        if (mode == 2 && pick != null) {
+                            // Picking a route: the choices on the left, all of them drawn on the map
+                            RouteChooser(pick, s, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 64.dp, bottom = 96.dp).width(396.dp).fillMaxHeight())
+                            SpeedCluster(s, Modifier.align(Alignment.TopEnd).padding(end = rightEdge, top = 64.dp)) { askLimit = true }
+                        } else if (mode == 1 && route != null) {
+                            // Following a route: next turn top left, arrival bottom left, speed top right
+                            NavGuide(route, s, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 64.dp).width(396.dp))
+                            ArrivalCard(route, s, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp).width(396.dp))
+                            SpeedCluster(s, Modifier.align(Alignment.TopEnd).padding(end = rightEdge, top = 64.dp)) { askLimit = true }
+                        } else if (mode == 0) {
+                            DriveCard(s, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp).width(304.dp)) { askLimit = true }
+                        }
+                    }
                 }
                 if (choosing == null) {
                     val offer = quicker
@@ -376,6 +393,7 @@ private fun DriveCard(s: AppSettings, modifier: Modifier, onSetLimit: () -> Unit
     val over by DriveState.overLimit.collectAsStateWithLifecycle()
     val stale = gpsStale()
     val f = fix
+    val shown = smoothMph(f?.mph ?: 0f)
     val speedColor by animateColorAsState(if (over) C.red else C.text, tween(300), label = "speed")
     val edge by animateColorAsState(if (over) C.red.copy(alpha = 0.7f) else Color.Transparent, tween(300), label = "edge")
 
@@ -386,7 +404,7 @@ private fun DriveCard(s: AppSettings, modifier: Modifier, onSetLimit: () -> Unit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (f == null || stale) "--" else Fmt.speed(f.mph, s),
+                    if (f == null || stale) "--" else Fmt.speed(shown, s),
                     color = speedColor,
                     fontSize = 84.sp, lineHeight = 84.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-3).sp,
                     style = BaseText,
@@ -439,6 +457,10 @@ internal fun gpsStale(): Boolean {
     return stale
 }
 
+/** Counts to the new speed quickly. Short, so the number is never noticeably behind. */
+@Composable
+private fun smoothMph(mph: Float): Float = animateFloatAsState(mph, tween(350, easing = LinearEasing), label = "mph").value
+
 /** US speed limit sign. Tap it to set or correct the limit for this road. */
 @Composable
 private fun LimitSign(limit: Int?, over: Boolean, s: AppSettings, onClick: () -> Unit) {
@@ -490,6 +512,7 @@ private fun MapButtons(clean: Boolean, modifier: Modifier, onSearch: () -> Unit)
 @Composable
 private fun SpeedCluster(s: AppSettings, modifier: Modifier, onSetLimit: () -> Unit) {
     val fix by DriveState.fix.collectAsStateWithLifecycle()
+    val shown = smoothMph(DriveState.fix.collectAsStateWithLifecycle().value?.mph ?: 0f)
     val stale = gpsStale()
     val limit by DriveState.speedLimitMph.collectAsStateWithLifecycle()
     val over by DriveState.overLimit.collectAsStateWithLifecycle()
@@ -500,7 +523,7 @@ private fun SpeedCluster(s: AppSettings, modifier: Modifier, onSetLimit: () -> U
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            T(fix?.takeIf { !stale }?.let { Fmt.speed(it.mph, s) } ?: "--", 50, if (over) C.red else C.text, FontWeight.Bold)
+            T(fix?.takeIf { !stale }?.let { Fmt.speed(shown, s) } ?: "--", 50, if (over) C.red else C.text, FontWeight.Bold)
             T(Fmt.speedUnit(s), 14, C.dim, FontWeight.Medium)
         }
         if (s.showSign) LimitSign(limit, over, s, onSetLimit)

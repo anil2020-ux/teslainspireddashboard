@@ -1,5 +1,11 @@
 package com.driveos.ui
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import com.driveos.service.Lane
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.animateColorAsState
@@ -90,9 +96,13 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
                     Glyph(turnIcon(if (n.arrived) Turn.ARRIVE else step.turn), 80.dp, if (soon) Color.White else accent)
                     T(if (n.arrived) "Here" else NavRepo.distanceText(n.toNextM, s), 56, weight = FontWeight.Bold, maxLines = 1)
                 }
-                T(if (n.arrived) "You've arrived at ${n.dest.name}" else step.text, 28, weight = FontWeight.SemiBold, maxLines = 2)
+                AnimatedContent(
+                    if (n.arrived) "You've arrived at ${n.dest.name}" else step.text,
+                    transitionSpec = { (fadeIn(tween(260, 60)) + slideInVertically(tween(300)) { it / 3 }) togetherWith fadeOut(tween(120)) },
+                    label = "step",
+                ) { words -> T(words, 28, weight = FontWeight.SemiBold, maxLines = 2) }
                 // Which lane to be in, from about a mile before the turn
-                if (!n.arrived && step.lanes.size > 1 && n.toNextM < 1600) LaneRow(step.lanes)
+                AnimatedVisibility(!n.arrived && step.lanes.size > 1 && n.toNextM < 1600) { LaneRow(step.lanes) }
             }
         }
         val then = steps?.getOrNull(n.stepIndex + 1)
