@@ -39,6 +39,8 @@ object MapUi {
     val follow = MutableStateFlow(true)
     val markerPx = MutableStateFlow<Offset?>(null)
     val markerRotation = MutableStateFlow(0f)
+    /** Counts taps that bring back the controls hidden while driving. */
+    val peek = MutableStateFlow(0)
 }
 
 data class Weather(

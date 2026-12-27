@@ -141,6 +141,7 @@ private fun Home(s: AppSettings) {
         AnimatedVisibility(screen != Screen.SETTINGS, enter = fadeIn(tween(220)), exit = fadeOut(tween(160))) {
             Box(Modifier.fillMaxSize()) {
                 val n = nav
+                val clean = cleanDriving()
                 val rightEdge = if (screen == Screen.MAP) 16.dp else 452.dp
                 if (n != null) {
                     // Following a route: next turn top left, arrival bottom left, speed top right
@@ -152,11 +153,11 @@ private fun Home(s: AppSettings) {
                         Modifier.padding(start = 16.dp, top = 64.dp).width(276.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        DriveCard(s) { askLimit = true }
-                        if (s.showRange || s.showMpg) GasCard(s)
+                        DriveCard(s, clean) { askLimit = true }
+                        if (s.showRange || s.showMpg) GasCard(s, clean)
                     }
                 }
-                MapButtons(Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
+                MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
                 MapCredit(
                     s,
                     Modifier
@@ -265,6 +266,28 @@ private fun Home(s: AppSettings) {
     }
 }
 
+/** True while the car is rolling and the driver hasn't just tapped for the extra controls. */
+@Composable
+private fun cleanDriving(): Boolean {
+    var moving by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        var slow = 0
+        while (true) {
+            val mph = DriveState.fix.value?.mph ?: 0f
+            // Wait a while before calling it stopped, so stop signs don't make the screen jump
+            slow = if (mph < 2f) slow + 1 else 0
+            if (mph > 5f) moving = true else if (slow >= 8) moving = false
+            delay(1000)
+        }
+    }
+    val peek by MapUi.peek.collectAsStateWithLifecycle()
+    var peeking by remember { mutableStateOf(false) }
+    LaunchedEffect(peek) {
+        if (peek > 0) { peeking = true; delay(8000); peeking = false }
+    }
+    return moving && !peeking
+}
+
 @Composable
 private fun TopBar(s: AppSettings, modifier: Modifier, onOpen: (Screen) -> Unit) {
     val context = LocalContext.current
@@ -335,7 +358,7 @@ private fun StatusItem(icon: ImageVector, text: String, ok: Boolean, onClick: ()
 }
 
 @Composable
-private fun DriveCard(s: AppSettings, onSetLimit: () -> Unit) {
+private fun DriveCard(s: AppSettings, clean: Boolean, onSetLimit: () -> Unit) {
     val fix by DriveState.fix.collectAsStateWithLifecycle()
     val limit by DriveState.speedLimitMph.collectAsStateWithLifecycle()
     val road by DriveState.roadName.collectAsStateWithLifecycle()
@@ -344,14 +367,10 @@ private fun DriveCard(s: AppSettings, onSetLimit: () -> Unit) {
     val speedColor by animateColorAsState(if (over) C.red else C.text, tween(300), label = "speed")
 
     Column(
-        Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 22.dp, vertical = 18.dp),
+        Modifier.fillMaxWidth().card().clickable { MapUi.peek.value++ }.padding(horizontal = 22.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            T("LIVE DRIVE", 11, LocalAccent.current, FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            T(if (f == null) "WAITING FOR GPS" else "GPS CONNECTED", 11, if (f == null) C.dim else C.green, FontWeight.Medium)
-        }
+        if (f == null) T("Waiting for GPS", 13, C.dim)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text(
@@ -371,9 +390,13 @@ private fun DriveCard(s: AppSettings, onSetLimit: () -> Unit) {
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF4A1714)).padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
-        InfoRow("Road", road ?: "--")
-        InfoRow("Heading", if (f != null && f.hasBearing) WeatherRepo.compass(f.bearing) else "--")
-        InfoRow("GPS accuracy", if (f == null) "Searching" else "±${f.accuracy.roundToInt()} m")
+        road?.let { T(it, 15, C.text, FontWeight.Medium, maxLines = 1) }
+        AnimatedVisibility(!clean) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                InfoRow("Heading", if (f != null && f.hasBearing) WeatherRepo.compass(f.bearing) else "--")
+                InfoRow("GPS accuracy", if (f == null) "Searching" else "±${f.accuracy.roundToInt()} m")
+            }
+        }
     }
 }
 
@@ -406,13 +429,14 @@ private fun LimitSign(limit: Int?, over: Boolean, s: AppSettings, onClick: () ->
 
 /** Miles left and gas mileage. Each part has its own switch in Settings > Vehicle. */
 @Composable
-private fun GasCard(s: AppSettings) {
+private fun GasCard(s: AppSettings, clean: Boolean) {
     val summary by TripsRepo.summary.collectAsStateWithLifecycle()
     val total = summary.totalMiles
     val known = s.fillTotal >= 0f
     val range = VehicleMath.rangeMiles(s, total)
     val gal = VehicleMath.gallonsLeft(s, total)
     val low = known && s.showRange && s.lowFuelAlert && range < 40
+    if (clean && !low) return   // out of the way while driving, unless gas is running out
 
     Column(
         Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 22.dp, vertical = 16.dp),
@@ -432,7 +456,7 @@ private fun GasCard(s: AppSettings) {
             if (known) {
                 val part = if (s.tankGal > 0f) (gal / s.tankGal).toFloat().coerceIn(0f, 1f) else 0f
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0x24FFFFFF))) {
-                    Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).background(if (low) C.amber else C.green))
+                    Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).background(if (low) C.amber else LocalAccent.current))
                 }
             } else T("Fill the tank, then tap below to start", 13, C.dim)
             Btn("I just filled up", Modifier.fillMaxWidth(), height = 44.dp) {
@@ -443,23 +467,30 @@ private fun GasCard(s: AppSettings) {
 }
 
 @Composable
-private fun MapButtons(modifier: Modifier, onSearch: () -> Unit) {
+private fun MapButtons(clean: Boolean, modifier: Modifier, onSearch: () -> Unit) {
     val muted by DriveState.alertsMuted.collectAsStateWithLifecycle()
     val follow by MapUi.follow.collectAsStateWithLifecycle()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         IconBtn(Ic.search, "Search destination", glass = true) { onSearch() }
-        IconBtn(Ic.target, "Recenter on car", glass = true, tint = if (follow) LocalAccent.current else C.text) { MapUi.follow.value = true }
-        listOf(Triple(Ic.plus, "Zoom in", 0.5f), Triple(Ic.minus, "Zoom out", -0.5f)).forEach { (icon, label, step) ->
-            IconBtn(icon, label, glass = true) {
-                MapUi.follow.value = true
-                Prefs.update { it.copy(mapZoom = (it.mapZoom + step).coerceIn(-2f, 2f)) }
+        AnimatedVisibility(!clean || !follow) {
+            IconBtn(Ic.target, "Recenter on car", glass = true, tint = if (follow) LocalAccent.current else C.text) { MapUi.follow.value = true }
+        }
+        AnimatedVisibility(!clean) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(Triple(Ic.plus, "Zoom in", 0.5f), Triple(Ic.minus, "Zoom out", -0.5f)).forEach { (icon, label, step) ->
+                    IconBtn(icon, label, glass = true) {
+                        MapUi.peek.value++
+                        MapUi.follow.value = true
+                        Prefs.update { it.copy(mapZoom = (it.mapZoom + step).coerceIn(-2f, 2f)) }
+                    }
+                }
+                IconBtn(
+                    if (muted) Ic.muted else Ic.sound,
+                    if (muted) "Unmute speed alerts" else "Mute speed alerts",
+                    tint = if (muted) C.red else C.text, glass = true,
+                ) { MapUi.peek.value++; DriveState.alertsMuted.value = !muted }
             }
         }
-        IconBtn(
-            if (muted) Ic.muted else Ic.sound,
-            if (muted) "Unmute speed alerts" else "Mute speed alerts",
-            tint = if (muted) C.red else C.text, glass = true,
-        ) { DriveState.alertsMuted.value = !muted }
     }
 }
 

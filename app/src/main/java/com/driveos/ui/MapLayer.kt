@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -90,6 +92,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     val nav by NavRepo.nav.collectAsStateWithLifecycle()
     var placed by remember { mutableStateOf(false) }
     val lastBearing = remember { floatArrayOf(0f) }
+    val lastFixTime = remember { longArrayOf(0L) }
 
     val mapView = remember {
         MapLibre.getInstance(context)
@@ -142,6 +145,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                 MapUi.follow.value = true
                 true
             }
+            m.addOnMapClickListener { MapUi.peek.value++; false }
             m.addOnCameraMoveListener { updateMarker(m) }
             m.addOnCameraIdleListener { updateMarker(m) }
             map = m
@@ -173,7 +177,8 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             // Above street names, so a name never hides the blue line. City names stay on top.
             val top = style.layers.firstOrNull { it.id == "water-name" }?.id
             listOf(
-                line("route-case", 0xFF0A4FA8.toInt(), 1.9f), line("route-line", 0xFF22D3FF.toInt(), 1.35f),
+                line("route-case", lerp(Color(s.accent), Color.Black, 0.5f).toArgb(), 1.9f),
+                line("route-line", lerp(Color(s.accent), Color.White, 0.2f).toArgb(), 1.35f),
                 CircleLayer("turn", "turn").withProperties(
                     PropertyFactory.circleRadius(11f), PropertyFactory.circleColor(0xFFFFFFFF.toInt()),
                     PropertyFactory.circleStrokeColor(0xFF0B1F3D.toInt()), PropertyFactory.circleStrokeWidth(4f),
@@ -237,7 +242,12 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             .padding(pad)
             .build()
         val update = CameraUpdateFactory.newCameraPosition(pos)
-        if (!placed) { placed = true; m.moveCamera(update) } else m.easeCamera(update, 1000, false)
+        if (!placed) { placed = true; m.moveCamera(update) } else {
+            // Glide for as long as the GPS takes to send the next reading, so the map doesn't stop and start
+            val gap = f.time - lastFixTime[0]
+            m.easeCamera(update, if (gap in 1..1500) gap.toInt().coerceAtLeast(400) else 1000, false)
+        }
+        lastFixTime[0] = f.time
         updateMarker(m)
     }
 
@@ -308,13 +318,44 @@ private fun DrawScope.drawArrow(color: Color) {
 }
 
 private fun DrawScope.drawCar(color: Color) {
-    val glass = Color(0xFF14181C)
-    drawRoundRect(color, Offset(-17f, -34f), Size(34f, 68f), CornerRadius(11f, 11f))
-    drawRoundRect(Color.White, Offset(-17f, -34f), Size(34f, 68f), CornerRadius(11f, 11f), style = Stroke(2f))
-    drawPath(Path().apply { moveTo(-12f, -13f); quadraticTo(0f, -21f, 12f, -13f); lineTo(10f, -3f); lineTo(-10f, -3f); close() }, glass)
-    drawPath(Path().apply { moveTo(-10f, 18f); lineTo(10f, 18f); lineTo(12f, 25f); quadraticTo(0f, 29f, -12f, 25f); close() }, glass)
-    drawRect(Color(0xFFFFF3D6), Offset(-13f, -30f), Size(7f, 3f))
-    drawRect(Color(0xFFFFF3D6), Offset(6f, -30f), Size(7f, 3f))
+    val dark = lerp(color, Color.Black, 0.45f)
+    val light = lerp(color, Color.White, 0.3f)
+    // Soft shadow on the road
+    for (i in 3 downTo 1) {
+        drawRoundRect(Color.Black.copy(alpha = 0.13f), Offset(-18f - i * 2, -32f - i * 2 + 5), Size(36f + i * 4, 68f + i * 4), CornerRadius(16f + i * 2))
+    }
+    // Wheels and mirrors
+    listOf(-20f to -24f, 15f to -24f, -20f to 13f, 15f to 13f).forEach { (x, y) ->
+        drawRoundRect(Color(0xFF07090B), Offset(x, y), Size(5f, 13f), CornerRadius(2f))
+    }
+    drawRoundRect(dark, Offset(-22f, -12f), Size(7f, 4f), CornerRadius(2f))
+    drawRoundRect(dark, Offset(15f, -12f), Size(7f, 4f), CornerRadius(2f))
+    // Body: rounded nose, lit along the middle
+    val body = Path().apply {
+        moveTo(0f, -36f)
+        cubicTo(11f, -36f, 16f, -31f, 17f, -22f)
+        lineTo(18f, 24f)
+        cubicTo(18f, 33f, 12f, 35f, 0f, 35f)
+        cubicTo(-12f, 35f, -18f, 33f, -18f, 24f)
+        lineTo(-17f, -22f)
+        cubicTo(-16f, -31f, -11f, -36f, 0f, -36f)
+        close()
+    }
+    drawPath(body, Brush.horizontalGradient(0f to dark, 0.3f to color, 0.5f to light, 0.7f to color, 1f to dark, startX = -18f, endX = 18f))
+    drawPath(body, Color.White.copy(alpha = 0.8f), style = Stroke(1.5f))
+    // Glass
+    val glass = Brush.verticalGradient(listOf(Color(0xFF3A4757), Color(0xFF0D1117)), startY = -17f, endY = 26f)
+    drawPath(Path().apply { moveTo(-13f, -14f); quadraticTo(0f, -21f, 13f, -14f); lineTo(10f, -3f); lineTo(-10f, -3f); close() }, glass)
+    drawPath(Path().apply { moveTo(-10f, 17f); lineTo(10f, 17f); lineTo(12f, 25f); quadraticTo(0f, 29f, -12f, 25f); close() }, glass)
+    drawPath(Path().apply { moveTo(-14f, -10f); lineTo(-11f, -2f); lineTo(-11f, 16f); lineTo(-14f, 21f); close() }, glass)
+    drawPath(Path().apply { moveTo(14f, -10f); lineTo(11f, -2f); lineTo(11f, 16f); lineTo(14f, 21f); close() }, glass)
+    // Roof
+    drawRoundRect(Brush.verticalGradient(listOf(light, color), startY = -3f, endY = 17f), Offset(-10f, -3f), Size(20f, 20f), CornerRadius(4f))
+    // Head and tail lights
+    drawRoundRect(Color(0xFFFFF3D6), Offset(-13f, -33f), Size(7f, 3f), CornerRadius(1.5f))
+    drawRoundRect(Color(0xFFFFF3D6), Offset(6f, -33f), Size(7f, 3f), CornerRadius(1.5f))
+    drawRoundRect(Color(0xFFFF3B30), Offset(-14f, 30f), Size(8f, 3f), CornerRadius(1.5f))
+    drawRoundRect(Color(0xFFFF3B30), Offset(6f, 30f), Size(8f, 3f), CornerRadius(1.5f))
 }
 
 /** Credit the map data licenses require. */

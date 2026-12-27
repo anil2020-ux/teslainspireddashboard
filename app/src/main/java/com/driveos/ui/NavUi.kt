@@ -59,8 +59,7 @@ private fun turnIcon(t: Turn): ImageVector = when (t) {
 
 private fun minutes(sec: Double): String = (sec / 60).roundToInt().coerceAtLeast(1).let { if (it >= 60) "${it / 60} h ${it % 60} min" else "$it min" }
 
-private val turnCard = Color(0xF20A5C66)   // deep teal, so it never blends into the map
-private val turnSoon = Color(0xF21468F0)
+private val turnCard = Color(0xF50B0D10)   // same near-black as the other cards
 
 /** The next turn, big, with the one after it. */
 @Composable
@@ -68,15 +67,16 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
     val steps = n.route?.steps
     val step = steps?.getOrNull(n.stepIndex)
     val soon = step != null && !n.arrived && n.toNextM < 150
-    val fill by animateColorAsState(if (soon) turnSoon else turnCard, tween(350), label = "soon")
-    Column(modifier.clip(RoundedCornerShape(28.dp)).background(fill).blockTouches()) {
+    val accent = LocalAccent.current
+    val fill by animateColorAsState(if (soon) lerp(accent, Color.Black, 0.4f) else turnCard, tween(350), label = "soon")
+    Column(modifier.card().background(fill).blockTouches()) {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (step == null) {
                 T(n.error ?: "Finding the best route", 28, weight = FontWeight.SemiBold)
                 T(n.dest.name, 20, C.text, maxLines = 2)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Glyph(turnIcon(if (n.arrived) Turn.ARRIVE else step.turn), 80.dp, Color.White)
+                    Glyph(turnIcon(if (n.arrived) Turn.ARRIVE else step.turn), 80.dp, if (soon) Color.White else accent)
                     T(if (n.arrived) "Here" else NavRepo.distanceText(n.toNextM, s), 56, weight = FontWeight.Bold, maxLines = 1)
                 }
                 T(if (n.arrived) "You've arrived at ${n.dest.name}" else step.text, 28, weight = FontWeight.SemiBold, maxLines = 2)
@@ -109,7 +109,7 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
             else {
                 val eta = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date(System.currentTimeMillis() + (n.remainSec * 1000).toLong()))
                 val slow = route.live && route.delaySec >= 300
-                T(minutes(n.remainSec), 40, if (slow) C.amber else C.green, FontWeight.Bold, maxLines = 1)
+                T(minutes(n.remainSec), 40, if (slow) C.amber else C.text, FontWeight.Bold, maxLines = 1)
                 T("$eta  \u2022  ${NavRepo.distanceText(n.remainM, s)}", 20, C.text, FontWeight.Medium, maxLines = 1)
                 T(when {
                     route.live && route.delaySec >= 60 -> "${route.delaySec / 60} min of traffic"
