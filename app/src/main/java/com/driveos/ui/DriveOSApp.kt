@@ -414,7 +414,8 @@ private fun GasLine(s: AppSettings) {
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Glyph(Ic.fuel, 20.dp, if (low) C.amber else C.dim)
-        if (s.showRange) {
+        if (s.showRange && !known) T("Gas not set", 14, C.dim, FontWeight.Medium, Modifier.weight(1f))
+        else if (s.showRange) {
             T(if (known) Fmt.dist(range, s, 0) else "--", 18, if (low) C.amber else C.text, FontWeight.SemiBold)
             Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(Color(0x24FFFFFF))) {
                 if (known) Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).background(if (low) C.amber else LocalAccent.current))

@@ -19,10 +19,13 @@ dt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int($H-($2)*k)
 rt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int($W-($1)*k), int(($2)*k))"); }        # x from right, y from top
 lt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int(($2)*k))"); }
 lt 520 330; shot tapped
-dt 652 40; lt 132 361; shot vehicle
-rt 114 170; shot fuel
-lt 870 355; lt 783 487; shot gas-saved
-dt 202 40; sleep 3; shot gas-card
+tapText() { read X Y < <(adb exec-out uiautomator dump /dev/tty 2>/dev/null | python3 -c "
+import re,sys
+m=re.search(r'text=\"$1\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(0,0)"); echo "$1 at $X $Y" >> shots/taps.txt; tap $X $Y; }
+dt 730 40; tapText "Vehicle"; shot vehicle
+tapText "Edit gas"; shot fuel
+tapText "Full"; tapText "Save"; shot gas-saved
+dt 227 40; sleep 3; shot gas-card
 dt 58 40; shot search
 rt 260 188; adb shell input text "zilk"; sleep 4; shot suggestions
 rt 226 175; sleep 12; shot choose
