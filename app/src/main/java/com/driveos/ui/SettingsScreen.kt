@@ -248,7 +248,7 @@ private fun VehicleTab(s: AppSettings) {
             Field("Fuel tank (gal)", s.tankGal.toString(), Modifier.weight(1f), numeric = true) { v ->
                 number(v, 1f, 100f) { n -> Prefs.update { it.copy(tankGal = n) } }
             }
-            Field("Average mpg", s.mpg.toString(), Modifier.weight(1f), numeric = true) { v ->
+            Field("Miles per gallon your car gets", s.mpg.toString(), Modifier.weight(1f), numeric = true) { v ->
                 number(v, 1f, 200f) { n -> Prefs.update { it.copy(mpg = n) } }
             }
         }
@@ -260,6 +260,12 @@ private fun VehicleTab(s: AppSettings) {
                 Prefs.update { it.copy(odometerBase = n, odometerBaseTotal = TripsRepo.totalMiles.toFloat()) }
             }
         }
+    }
+    SettingRow("Show miles left on dashboard", "Estimated from fill-ups, tank size and mpg") {
+        Toggle(s.showRange, "Show miles left on dashboard") { on -> Prefs.update { it.copy(showRange = on) } }
+    }
+    SettingRow("Show gas mileage on dashboard", "The mpg you typed above") {
+        Toggle(s.showMpg, "Show gas mileage on dashboard") { on -> Prefs.update { it.copy(showMpg = on) } }
     }
     SettingRow("Low fuel warning", "Range card turns amber under 40 mi") {
         Toggle(s.lowFuelAlert, "Low fuel warning") { on -> Prefs.update { it.copy(lowFuelAlert = on) } }

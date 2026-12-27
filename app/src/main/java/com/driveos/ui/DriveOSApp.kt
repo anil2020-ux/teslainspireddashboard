@@ -112,7 +112,8 @@ private fun Home(s: AppSettings) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 DriveCard(s) { askLimit = true }
-                RangeCard(s)
+                if (s.showRange) RangeCard(s)
+                if (s.showMpg) MpgCard(s)
             }
             MapButtons(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp))
             MapCredit(
@@ -303,11 +304,23 @@ private fun RangeCard(s: AppSettings) {
                 val part = if (s.tankGal > 0f) (gal / s.tankGal).toFloat().coerceIn(0f, 1f) else 0f
                 Box(Modifier.fillMaxWidth(part).height(8.dp).background(if (low) C.amber else C.green))
             }
-            T("%.1f of %.1f gal · %.0f mpg".format(gal, s.tankGal, s.mpg), 13, C.dim)
+            T("%.1f of %.1f gal".format(gal, s.tankGal), 13, C.dim)
         } else T("Fill the tank, then tap below to start", 13, C.dim)
         Btn("I just filled up", Modifier.fillMaxWidth(), height = 44.dp) {
             Prefs.update { it.copy(fillTotal = TripsRepo.totalMiles.toFloat()) }
         }
+    }
+}
+
+/** What the car gets per gallon, as typed in Settings > Vehicle. */
+@Composable
+private fun MpgCard(s: AppSettings) {
+    Row(
+        Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        T("Gas mileage", 14, C.dim, modifier = Modifier.weight(1f))
+        T("%.1f mpg".format(s.mpg), 18, weight = FontWeight.SemiBold)
     }
 }
 

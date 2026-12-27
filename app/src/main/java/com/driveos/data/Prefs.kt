@@ -41,6 +41,8 @@ data class AppSettings(
     val odometerBaseTotal: Float = 0f,  // logged miles at the moment they entered it
     val fillTotal: Float = -1f,         // logged miles at last fill-up, -1 = never set
     val lowFuelAlert: Boolean = true,
+    val showRange: Boolean = true,      // miles left on the dashboard
+    val showMpg: Boolean = true,        // the car's mpg on the dashboard
 
     // Android Auto / CarPlay
     val projectionPackage: String = "",
@@ -112,6 +114,8 @@ object Prefs {
             odometerBaseTotal = sp.getFloat("odometerBaseTotal", d.odometerBaseTotal),
             fillTotal = sp.getFloat("fillTotal", d.fillTotal),
             lowFuelAlert = sp.getBoolean("lowFuelAlert", d.lowFuelAlert),
+            showRange = sp.getBoolean("showRange", d.showRange),
+            showMpg = sp.getBoolean("showMpg", d.showMpg),
             projectionPackage = sp.getString("projectionPackage", d.projectionPackage) ?: d.projectionPackage,
             returnGuard = sp.getBoolean("returnGuard", d.returnGuard),
         )
@@ -146,6 +150,8 @@ object Prefs {
             .putFloat("odometerBaseTotal", s.odometerBaseTotal)
             .putFloat("fillTotal", s.fillTotal)
             .putBoolean("lowFuelAlert", s.lowFuelAlert)
+            .putBoolean("showRange", s.showRange)
+            .putBoolean("showMpg", s.showMpg)
             .putString("projectionPackage", s.projectionPackage)
             .putBoolean("returnGuard", s.returnGuard)
             .apply()
