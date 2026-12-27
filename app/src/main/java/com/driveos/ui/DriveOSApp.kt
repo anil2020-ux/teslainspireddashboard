@@ -451,10 +451,9 @@ private fun GasCard(s: AppSettings, clean: Boolean) {
     val range = VehicleMath.rangeMiles(s, total)
     val gal = VehicleMath.gallonsLeft(s, total)
     val low = known && s.showRange && s.lowFuelAlert && range < 40
-    if (clean && !low) return   // out of the way while driving, unless gas is running out
-
     var editing by remember { mutableStateOf(false) }
     if (editing) FuelEditor(s) { editing = false }
+    if (clean && !low) return   // out of the way while driving, unless gas is running out
     Column(
         Modifier.fillMaxWidth().card().tap("Edit fuel") { editing = true }.padding(horizontal = 22.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
