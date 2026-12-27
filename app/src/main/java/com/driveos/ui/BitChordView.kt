@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.driveos.service.BitChordBridge
 import com.driveos.service.BitChordLibrary
+import com.driveos.service.CarFeaturesRepo
 import com.driveos.service.MediaRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,6 +50,8 @@ fun BitChordView(base: Color, onClose: () -> Unit) {
     val s by BitChordLibrary.state.collectAsStateWithLifecycle()
     var q by rememberSaveable { mutableStateOf(BitChordLibrary.state.value.query) }
     LaunchedEffect(Unit) { BitChordLibrary.connect(context) }
+    val voice by CarFeaturesRepo.voiceMusic.collectAsStateWithLifecycle()
+    LaunchedEffect(voice) { voice?.let { q = it; CarFeaturesRepo.voiceMusic.value = null } }
     LaunchedEffect(q, s.connected) { if (s.connected) BitChordLibrary.search(q) }
     val folder = s.path.lastOrNull()
     BackHandler(true) { if (q.isNotEmpty()) q = "" else if (folder != null) BitChordLibrary.back() else onClose() }

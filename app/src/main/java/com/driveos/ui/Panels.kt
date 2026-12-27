@@ -68,6 +68,7 @@ import com.driveos.data.TripsRepo
 import com.driveos.data.VehicleMath
 import com.driveos.service.AppEntry
 import com.driveos.service.BitChordBridge
+import com.driveos.service.CarFeaturesRepo
 import com.driveos.service.BitChordLibrary
 import com.driveos.service.MediaRepo
 import com.driveos.service.SystemInfo
@@ -104,6 +105,8 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
     val phone = source.musicSource == "Phone"
     val bitChord = remember { BitChordBridge.isInstalled(context) }
     var browsing by rememberSaveable { mutableStateOf(false) }
+    val voice by CarFeaturesRepo.voiceMusic.collectAsStateWithLifecycle()
+    LaunchedEffect(voice) { if (voice != null) browsing = true }
     // Ready before you press anything, so Play can carry on where you left off
     LaunchedEffect(bitChord, phone) { if (bitChord && !phone) BitChordLibrary.connect(context.applicationContext) }
 

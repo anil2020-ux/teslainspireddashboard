@@ -57,6 +57,7 @@ class DriveService : Service(), LocationListener {
 
     override fun onCreate() {
         super.onCreate()
+        CarFeaturesRepo.loadParked(this)
         startAsForeground()
         alerts = SpeedAlertManager(this)
         NavRepo.speak = { alerts.say(it) }
@@ -142,6 +143,7 @@ class DriveService : Service(), LocationListener {
             accuracy = if (location.hasAccuracy()) location.accuracy else 50f,
             time = System.currentTimeMillis(),
         )
+        CarFeaturesRepo.onFix(this, fix)
         DriveState.fix.value = fix
         TripTracker.onFix(fix)
         NavRepo.onFix(fix)

@@ -19,7 +19,8 @@ dt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int($H-($2)*k)
 rt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int($W-($1)*k), int(($2)*k))"); }        # x from right, y from top
 lt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int(($2)*k))"); }
 lt 520 330; shot tapped
-dt 58 40; rt 260 145; adb shell input text "zilk"; sleep 4; shot suggestions
+dt 58 40; shot search
+rt 260 145; adb shell input text "zilk"; sleep 4; shot suggestions
 rt 226 175; sleep 12; shot route
 dt 394 40; shot route-music
 dt 730 40; lt 132 469; shot about

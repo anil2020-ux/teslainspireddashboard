@@ -1,5 +1,16 @@
 [
   {
+    "code": 9,
+    "name": "0.8.0",
+    "features": [
+      "Home, Work and Favorite buttons on the search screen",
+      "Voice search: tap the mic and say where to go, or \"play\" and a song or singer",
+      "Parked car: your last stop is saved, with one tap to drive back",
+      "Low on gas: offers the nearest station, and only goes there if you tap",
+      "A cleaner screen while driving (tap the map to show everything), and a better looking car"
+    ]
+  },
+  {
     "code": 8,
     "name": "0.7.0",
     "features": [
