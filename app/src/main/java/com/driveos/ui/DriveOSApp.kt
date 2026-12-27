@@ -39,6 +39,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +77,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Date
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONArray
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -188,7 +195,7 @@ private fun Home(s: AppSettings) {
                                 Screen.PHONE -> PhonePanel()
                                 Screen.PROJECTION -> ProjectionPanel(s)
                                 Screen.BLUETOOTH -> BluetoothPanel()
-                                Screen.APPS -> AppsPanel()
+                                Screen.APPS -> AppsPanel { screen = it }
                                 else -> WeatherPanel(s)
                             }
                         }
@@ -409,11 +416,120 @@ private fun GasCard(s: AppSettings) {
     }
 }
 
+private data class DestinationSuggestion(val title: String, val subtitle: String, val lat: Double, val lon: Double)
+
+private suspend fun findDestinations(query: String): List<DestinationSuggestion> = withContext(Dispatchers.IO) {
+    if (query.trim().length < 2) return@withContext emptyList()
+    val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+    val url = URL("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=$encoded")
+    val conn = (url.openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 4_000
+        readTimeout = 4_000
+        setRequestProperty("Accept", "application/json")
+        setRequestProperty("User-Agent", "DriveOS/0.1 (destination search)")
+    }
+    try {
+        if (conn.responseCode !in 200..299) return@withContext emptyList()
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        val json = JSONArray(body)
+        buildList {
+            for (i in 0 until json.length()) {
+                val item = json.getJSONObject(i)
+                add(DestinationSuggestion(
+                    title = item.optString("display_name").substringBefore(","),
+                    subtitle = item.optString("display_name"),
+                    lat = item.optDouble("lat"),
+                    lon = item.optDouble("lon"),
+                ))
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    } finally {
+        conn.disconnect()
+    }
+}
+
+@Composable
+private fun DestinationSearch(onClose: () -> Unit) {
+    val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var suggestions by remember { mutableStateOf(emptyList<DestinationSuggestion>()) }
+    var loading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(query) {
+        if (query.trim().length < 2) {
+            suggestions = emptyList()
+            loading = false
+        } else {
+            delay(350)
+            loading = true
+            suggestions = findDestinations(query)
+            loading = false
+        }
+    }
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+            .background(Color(0xF20B1016), RoundedCornerShape(22.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                placeholder = { T("Search a place or address", 15, C.dim) },
+                leadingIcon = { Icon(Ic.search, null, tint = LocalAccent.current) },
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedTextColor = C.text,
+                    unfocusedTextColor = C.text,
+                    cursorColor = LocalAccent.current,
+                    focusedIndicatorColor = LocalAccent.current,
+                    unfocusedIndicatorColor = Color(0x406E7A86),
+                ),
+            )
+            Spacer(Modifier.width(8.dp))
+            IconBtn(Ic.back, "Close search", tint = C.text) { onClose() }
+        }
+        if (loading) T("Finding places…", 13, C.dim, modifier = Modifier.padding(horizontal = 8.dp))
+        suggestions.forEach { place ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                    val uri = Uri.parse("geo:${place.lat},${place.lon}")
+                    context.open(Intent(Intent.ACTION_VIEW, uri), "No navigation app is installed")
+                    onClose()
+                }.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Ic.target, null, tint = LocalAccent.current, modifier = Modifier.size(22.dp))
+                Column(Modifier.padding(start = 10.dp)) {
+                    T(place.title, 15, C.text, FontWeight.SemiBold)
+                    T(place.subtitle, 12, C.dim, maxLines = 1)
+                }
+            }
+        }
+        if (query.length >= 2 && !loading && suggestions.isEmpty()) {
+            T("No exact match. Try a street, city, or ZIP code.", 13, C.dim, modifier = Modifier.padding(horizontal = 8.dp))
+        }
+        T("Search powered by OpenStreetMap Nominatim", 11, C.dim, modifier = Modifier.padding(horizontal = 8.dp))
+    }
+}
+
 @Composable
 private fun MapButtons(modifier: Modifier) {
     val context = LocalContext.current
     val muted by DriveState.alertsMuted.collectAsStateWithLifecycle()
     val follow by MapUi.follow.collectAsStateWithLifecycle()
+    var searching by rememberSaveable { mutableStateOf(false) }
+    if (searching) {
+        DestinationSearch { searching = false }
+        return
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         IconBtn(Ic.target, "Recenter on car", glass = true, tint = if (follow) LocalAccent.current else C.text) { MapUi.follow.value = true }
         listOf(Triple(Ic.plus, "Zoom in", 0.5f), Triple(Ic.minus, "Zoom out", -0.5f)).forEach { (icon, label, step) ->
@@ -423,9 +539,7 @@ private fun MapButtons(modifier: Modifier) {
             }
         }
         IconBtn(Ic.search, "Search in navigation app", glass = true) {
-            val f = DriveState.fix.value
-            val at = if (f == null) "0,0" else "${f.lat},${f.lon}"
-            context.open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=")), "Install Google Maps or Waze to navigate")
+            searching = true
         }
         IconBtn(
             if (muted) Ic.muted else Ic.sound,

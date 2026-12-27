@@ -308,17 +308,51 @@ private fun AppGrid(apps: List<AppEntry>, modifier: Modifier = Modifier, onPick:
 }
 
 @Composable
-fun AppsPanel() {
+fun AppsPanel(onInternalInDriveOS: (Screen) -> Unit = {}) {
     val context = LocalContext.current
     val apps = rememberApps()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         PanelTitle("Apps", apps?.let { "${it.size}" })
         if (apps == null) T("Loading", 15, C.dim)
         else AppGrid(apps, Modifier.weight(1f)) { a ->
-            if (a.pkg == Prefs.settings.value.projectionPackage) DriveState.projectionOpenedByUserAt = System.currentTimeMillis()
-            if (!SystemInfo.launch(context, a.pkg)) context.toast("Can't open ${a.label}")
+            when {
+                isMusicApp(a) -> onInternalInDriveOS(Screen.MUSIC)
+                isPhoneApp(a) -> onInternalInDriveOS(Screen.PHONE)
+                isNavigationApp(a) -> onInternalInDriveOS(Screen.MAP)
+                isBluetoothApp(a) -> onInternalInDriveOS(Screen.BLUETOOTH)
+                isSettingsApp(a) -> onInternalInDriveOS(Screen.SETTINGS)
+                else -> {
+                    if (a.pkg == Prefs.settings.value.projectionPackage) DriveState.projectionOpenedByUserAt = System.currentTimeMillis()
+                    if (!SystemInfo.launch(context, a.pkg)) context.toast("Can't open ${a.label}")
+                }
+            }
         }
     }
+}
+
+private fun isMusicApp(app: AppEntry): Boolean {
+    val id = "${app.label} ${app.pkg}".lowercase(Locale.ROOT)
+    return listOf("spotify", "youtube music", "pandora", "tidal", "amazon music", "deezer", "music", "radio").any(id::contains)
+}
+
+private fun isPhoneApp(app: AppEntry): Boolean {
+    val id = "${app.label} ${app.pkg}".lowercase(Locale.ROOT)
+    return listOf("dialer", "phone", "contacts").any(id::contains)
+}
+
+private fun isNavigationApp(app: AppEntry): Boolean {
+    val id = "${app.label} ${app.pkg}".lowercase(Locale.ROOT)
+    return listOf("google maps", "waze", "navigation", "maps").any(id::contains)
+}
+
+private fun isBluetoothApp(app: AppEntry): Boolean {
+    val id = "${app.label} ${app.pkg}".lowercase(Locale.ROOT)
+    return id.contains("bluetooth")
+}
+
+private fun isSettingsApp(app: AppEntry): Boolean {
+    val id = "${app.label} ${app.pkg}".lowercase(Locale.ROOT)
+    return id.contains("settings") || id.contains("system ui")
 }
 
 // ---------------------------------------------------------------- Android Auto / CarPlay
