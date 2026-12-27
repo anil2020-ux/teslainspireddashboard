@@ -287,7 +287,7 @@ fun Marker(s: AppSettings, modifier: Modifier = Modifier) {
     val color = Color(s.markerColor)
     val accent = LocalAccent.current
     Canvas(modifier) {
-        val k = density * s.markerSize / 100f * 0.6f
+        val k = density * s.markerSize / 100f * 0.75f
         drawCircle(accent.copy(alpha = 0.18f), radius = 46f * k)
         translate(size.width / 2, size.height / 2) {
             scale(k, k, pivot = Offset.Zero) {
