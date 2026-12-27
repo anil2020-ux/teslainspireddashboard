@@ -92,7 +92,7 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
                 }
                 T(if (n.arrived) "You've arrived at ${n.dest.name}" else step.text, 28, weight = FontWeight.SemiBold, maxLines = 2)
                 // Which lane to be in, from about a mile before the turn
-                if (!n.arrived && step.lanes.size > 1 && n.toNextM < 1600) LaneRow(step.lanes)
+                LaneRow(listOf(Lane(listOf(Turn.LEFT), null), Lane(listOf(Turn.STRAIGHT), null), Lane(listOf(Turn.STRAIGHT), null), Lane(listOf(Turn.STRAIGHT, Turn.SLIGHT_RIGHT), Turn.SLIGHT_RIGHT), Lane(listOf(Turn.SLIGHT_RIGHT), Turn.SLIGHT_RIGHT)))
             }
         }
         val then = steps?.getOrNull(n.stepIndex + 1)
