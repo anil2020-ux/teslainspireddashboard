@@ -22,6 +22,7 @@ object DriveState {
     val satellites = MutableStateFlow(0)
     val gpsEnabled = MutableStateFlow(true)
 
+    val gpsDelayMs = MutableStateFlow(0L)
     val speedLimitMph = MutableStateFlow<Int?>(null)
     val roadName = MutableStateFlow<String?>(null)
     val wayId = MutableStateFlow<Long?>(null)

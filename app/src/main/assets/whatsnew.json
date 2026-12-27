@@ -1,5 +1,15 @@
 [
   {
+    "code": 12,
+    "name": "0.9.2",
+    "features": [
+      "Speed no longer runs behind when the screen is busy",
+      "Speed shows -- if GPS goes quiet instead of an old number",
+      "TomTom fills in missing speed limits (needs your TomTom key)",
+      "GPS delay shown in Settings > Compatibility"
+    ]
+  },
+  {
     "code": 11,
     "name": "0.9.1",
     "features": [

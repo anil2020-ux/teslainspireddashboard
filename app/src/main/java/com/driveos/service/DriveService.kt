@@ -21,8 +21,11 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.Handler
+import android.os.HandlerThread
+import java.util.concurrent.atomic.AtomicReference
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -54,6 +57,11 @@ class DriveService : Service(), LocationListener {
     private var weatherBusy = false
     private var wakeReceiver: BroadcastReceiver? = null
     private var sleptAt = 0L
+    // GPS is read on its own thread, so a busy screen can't leave the speed running behind
+    private val gpsThread = HandlerThread("gps").apply { start() }
+    private val main = Handler(Looper.getMainLooper())
+    private val latest = AtomicReference<Fix?>(null)
+    private val work = Runnable { latest.getAndSet(null)?.let(::useFix) }
 
     override fun onCreate() {
         super.onCreate()
@@ -80,6 +88,8 @@ class DriveService : Service(), LocationListener {
     override fun onDestroy() {
         TripTracker.finish()
         try { lm.removeUpdates(this) } catch (_: Exception) {}
+        main.removeCallbacks(work)
+        gpsThread.quitSafely()
         gnssCallback?.let { try { lm.unregisterGnssStatusCallback(it) } catch (_: Exception) {} }
         btReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
         NavRepo.speak = null
@@ -115,7 +125,7 @@ class DriveService : Service(), LocationListener {
             return
         }
         try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, gpsThread.looper)
             DriveState.gpsEnabled.value = lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
         } catch (e: Exception) {
             DriveState.gpsEnabled.value = false
@@ -134,6 +144,9 @@ class DriveService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
+        // How old the reading already is when the unit hands it over
+        val age = ((SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000).coerceIn(0L, 600_000L)
+        DriveState.gpsDelayMs.value = age
         val fix = Fix(
             lat = location.latitude,
             lon = location.longitude,
@@ -141,10 +154,17 @@ class DriveService : Service(), LocationListener {
             bearing = location.bearing,
             hasBearing = location.hasBearing(),
             accuracy = if (location.hasAccuracy()) location.accuracy else 50f,
-            time = System.currentTimeMillis(),
+            time = System.currentTimeMillis() - age,
         )
-        CarFeaturesRepo.onFix(this, fix)
         DriveState.fix.value = fix
+        // Everything else only ever works on the newest reading, never on a queue of old ones
+        latest.set(fix)
+        main.removeCallbacks(work)
+        main.post(work)
+    }
+
+    private fun useFix(fix: Fix) {
+        CarFeaturesRepo.onFix(this, fix)
         TripTracker.onFix(fix)
         NavRepo.onFix(fix)
         SpeedLimitRepo.onFix(fix, scope)

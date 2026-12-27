@@ -37,6 +37,12 @@ object SpeedLimitRepo {
     private var failedAt = 0L
     private var currentId: Long? = null
 
+    // TomTom fills in roads where the free map has no limit
+    private class Backup(val wayId: Long?, val mph: Int, val lat: Double, val lon: Double)
+    @Volatile private var backup: Backup? = null
+    @Volatile private var asking = false
+    private var askedAt = 0L
+
     fun onFix(f: Fix, scope: CoroutineScope) {
         val now = System.currentTimeMillis()
         if (!fetching && needsFetch(f, now)) {
@@ -55,6 +61,33 @@ object SpeedLimitRepo {
             }
         }
         match(f)
+        if (DriveState.speedLimitMph.value == null) askTomTom(f, scope, now)
+    }
+
+    private fun askTomTom(f: Fix, scope: CoroutineScope, now: Long) {
+        val key = Prefs.settings.value.tomtomKey.trim()
+        if (key.isEmpty() || asking || now - askedAt < 10_000 || f.speedMps < 2f) return
+        asking = true
+        askedAt = now
+        val wayId = currentId
+        scope.launch(Dispatchers.IO) {
+            try {
+                var url = "https://api.tomtom.com/search/2/reverseGeocode/${f.lat},${f.lon}.json?returnSpeedLimit=true&radius=30&key=" +
+                    URLEncoder.encode(key, "UTF-8")
+                if (f.hasBearing) url += "&heading=${f.bearing.roundToInt()}"
+                val conn = URL(url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 8_000
+                conn.readTimeout = 8_000
+                val body = try { conn.inputStream.bufferedReader().use { it.readText() } } finally { conn.disconnect() }
+                val raw = JSONObject(body).getJSONArray("addresses").optJSONObject(0)
+                    ?.optJSONObject("address")?.optString("speedLimit")
+                parseMph(raw)?.let { backup = Backup(wayId, it, f.lat, f.lon) }
+            } catch (_: Exception) {
+                // no limit from TomTom either; try again further on
+            } finally {
+                asking = false
+            }
+        }
     }
 
     private fun needsFetch(f: Fix, now: Long): Boolean {
@@ -115,7 +148,7 @@ object SpeedLimitRepo {
 
     private fun match(f: Fix) {
         val list = ways
-        if (list.isEmpty()) { publish(null, null); return }
+        if (list.isEmpty()) { publish(null, backupFor(f, null)); return }
         val cosLat = cos(Math.toRadians(f.lat))
         val useHeading = f.hasBearing && f.speedMps > 3f
 
@@ -151,8 +184,12 @@ object SpeedLimitRepo {
         if (currentId != null && currentScore < MATCH_M && bestScore > currentScore - 8) {
             best = list.firstOrNull { it.id == currentId }
         }
-        publish(best, if (best == null) null else Prefs.limitOverrides()[best.id] ?: best.mph)
+        val own = best?.let { Prefs.limitOverrides()[it.id] ?: it.mph }
+        publish(best, own ?: backupFor(f, best?.id))
     }
+
+    private fun backupFor(f: Fix, wayId: Long?): Int? =
+        backup?.takeIf { it.wayId == wayId && meters(f.lat, f.lon, it.lat, it.lon) < 500 }?.mph
 
     private fun publish(w: Way?, mph: Int?) {
         currentId = w?.id

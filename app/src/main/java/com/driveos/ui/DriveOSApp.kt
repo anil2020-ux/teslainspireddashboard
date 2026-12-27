@@ -374,6 +374,7 @@ private fun DriveCard(s: AppSettings, modifier: Modifier, onSetLimit: () -> Unit
     val limit by DriveState.speedLimitMph.collectAsStateWithLifecycle()
     val road by DriveState.roadName.collectAsStateWithLifecycle()
     val over by DriveState.overLimit.collectAsStateWithLifecycle()
+    val stale = gpsStale()
     val f = fix
     val speedColor by animateColorAsState(if (over) C.red else C.text, tween(300), label = "speed")
     val edge by animateColorAsState(if (over) C.red.copy(alpha = 0.7f) else Color.Transparent, tween(300), label = "edge")
@@ -385,12 +386,12 @@ private fun DriveCard(s: AppSettings, modifier: Modifier, onSetLimit: () -> Unit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (f == null) "--" else Fmt.speed(f.mph, s),
+                    if (f == null || stale) "--" else Fmt.speed(f.mph, s),
                     color = speedColor,
                     fontSize = 84.sp, lineHeight = 84.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-3).sp,
                     style = BaseText,
                 )
-                T(if (f == null) "Waiting for GPS" else Fmt.speedUnit(s), 15, C.dim, FontWeight.Medium)
+                T(if (f == null) "Waiting for GPS" else if (stale) "GPS signal slow" else Fmt.speedUnit(s), 15, C.dim, FontWeight.Medium)
             }
             if (s.showSign) LimitSign(limit, over, s, onSetLimit)
         }
@@ -423,6 +424,19 @@ private fun GasLine(s: AppSettings) {
         } else Spacer(Modifier.weight(1f))
         if (s.showMpg) T("%.0f mpg".format(s.mpg), 14, C.dim, FontWeight.Medium)
     }
+}
+
+/** True when the GPS has gone quiet, so an old speed isn't left on screen as if it were current. */
+@Composable
+internal fun gpsStale(): Boolean {
+    val fix by DriveState.fix.collectAsStateWithLifecycle()
+    val stale by produceState(false, fix) {
+        val f = fix ?: return@produceState
+        value = false
+        delay((f.time + 4_000 - System.currentTimeMillis()).coerceAtLeast(0))
+        value = true
+    }
+    return stale
 }
 
 /** US speed limit sign. Tap it to set or correct the limit for this road. */
@@ -476,6 +490,7 @@ private fun MapButtons(clean: Boolean, modifier: Modifier, onSearch: () -> Unit)
 @Composable
 private fun SpeedCluster(s: AppSettings, modifier: Modifier, onSetLimit: () -> Unit) {
     val fix by DriveState.fix.collectAsStateWithLifecycle()
+    val stale = gpsStale()
     val limit by DriveState.speedLimitMph.collectAsStateWithLifecycle()
     val over by DriveState.overLimit.collectAsStateWithLifecycle()
     Row(
@@ -485,7 +500,7 @@ private fun SpeedCluster(s: AppSettings, modifier: Modifier, onSetLimit: () -> U
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            T(fix?.let { Fmt.speed(it.mph, s) } ?: "--", 50, if (over) C.red else C.text, FontWeight.Bold)
+            T(fix?.takeIf { !stale }?.let { Fmt.speed(it.mph, s) } ?: "--", 50, if (over) C.red else C.text, FontWeight.Bold)
             T(Fmt.speedUnit(s), 14, C.dim, FontWeight.Medium)
         }
         if (s.showSign) LimitSign(limit, over, s, onSetLimit)

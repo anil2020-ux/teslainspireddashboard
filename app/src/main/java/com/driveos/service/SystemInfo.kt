@@ -188,6 +188,11 @@ object SystemInfo {
                 if (!hasUsageAccess(c)) Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                 else Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${c.packageName}")),
             ),
+            CompatItem(
+                "GPS delay",
+                DriveState.fix.value?.let { "Last reading was ${"%.1f".format(DriveState.gpsDelayMs.value / 1000.0)} s old on arrival, ${DriveState.satellites.value} satellites" } ?: "No GPS reading yet",
+                if (DriveState.fix.value == null) Support.UNTESTED else if (DriveState.gpsDelayMs.value < 2000) Support.OK else Support.LIMITED,
+            ),
             CompatItem("Internet", if (online(c)) "Connected" else "Offline: no traffic, weather or new speed limits", if (online(c)) Support.OK else Support.LIMITED),
             CompatItem("Speed limit data", DriveState.limitStatus.value, if (DriveState.limitStatus.value.startsWith("Online")) Support.OK else Support.UNTESTED),
             CompatItem("Compass sensor", if (hasCompass) "Present" else "Heading comes from GPS instead", if (hasCompass) Support.OK else Support.NO),
