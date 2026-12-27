@@ -440,8 +440,10 @@ private fun GasCard(s: AppSettings, clean: Boolean) {
     val low = known && s.showRange && s.lowFuelAlert && range < 40
     if (clean && !low) return   // out of the way while driving, unless gas is running out
 
+    var editing by remember { mutableStateOf(false) }
+    if (editing) FuelEditor(s) { editing = false }
     Column(
-        Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 22.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().card().tap("Edit fuel") { editing = true }.padding(horizontal = 22.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -460,10 +462,9 @@ private fun GasCard(s: AppSettings, clean: Boolean) {
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0x24FFFFFF))) {
                     Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).background(if (low) C.amber else LocalAccent.current))
                 }
-            } else T("Fill the tank, then tap below to start", 13, C.dim)
-            Btn("I just filled up", Modifier.fillMaxWidth(), height = 44.dp) {
-                Prefs.update { it.copy(fillTotal = TripsRepo.totalMiles.toFloat()) }
             }
+            Btn(if (known) "%.2f gal left · Edit".format(gal) else "Set gallons left",
+                Modifier.fillMaxWidth(), height = 48.dp) { editing = true }
         }
     }
 }
