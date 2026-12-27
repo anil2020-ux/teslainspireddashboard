@@ -1,0 +1,4 @@
+    versionName=0.1.0
+update button at 772 509
+android button at 932 372
+    versionName=0.7.0
