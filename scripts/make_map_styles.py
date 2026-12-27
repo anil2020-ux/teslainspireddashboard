@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Writes the DriveOS night and day map styles. Edit colors here, then run: python3 scripts/make_map_styles.py"""
+import json, os
+
+NIGHT = dict(bg="#151B24", block="#19212B", park="#17302B", water="#10314D", bld="#263140",
+             minor="#3A4757", major="#55667B", mway="#7A8FAB", case="#0E131A", path="#2B3542", rail="#303B49",
+             text="#E4EAF1", dim="#A9B6C6", halo="#10161E")
+DAY = dict(bg="#E9ECF0", block="#E3E7EC", park="#CFE5CF", water="#A9CDEB", bld="#D3D9E1",
+           minor="#FFFFFF", major="#FFFFFF", mway="#FFD98A", case="#B4BEC9", path="#D0D6DD", rail="#C2C9D2",
+           text="#1D2733", dim="#4B5866", halo="#FFFFFF")
+
+MINOR = ["minor", "service", "track", "raceway"]
+MAJOR = ["primary", "secondary", "tertiary", "trunk"]
+
+def width(*stops):
+    return ["interpolate", ["exponential", 1.6], ["zoom"], *[x for s in stops for x in s]]
+
+def style(c):
+    cls = lambda names: ["match", ["get", "class"], names, True, False]
+    surface = ["!=", ["get", "brunnel"], "tunnel"]
+    def road(id, flt, color, w, cap="round", minzoom=4, **paint):
+        return dict(id=id, type="line", source="omt", minzoom=minzoom, filter=flt, **{"source-layer": "transportation"},
+                    layout={"line-cap": cap, "line-join": "round"}, paint={"line-color": color, "line-width": w, **paint})
+    def area(id, layer, color, flt=None, **kw):
+        d = dict(id=id, type="fill", source="omt", paint={"fill-color": color, **kw}); d["source-layer"] = layer
+        if flt: d["filter"] = flt
+        return d
+    def label(id, layer, flt, size, color, font="Noto Sans Regular", line=False, minzoom=0, **layout):
+        lay = {"text-field": ["coalesce", ["get", "name:en"], ["get", "name"]], "text-font": [font], "text-size": size, **layout}
+        if line: lay.update({"symbol-placement": "line", "symbol-spacing": 320, "text-rotation-alignment": "map", "text-pitch-alignment": "viewport"})
+        return dict(id=id, type="symbol", source="omt", minzoom=minzoom, filter=flt, **{"source-layer": layer}, layout=lay,
+                    paint={"text-color": color, "text-halo-color": c["halo"], "text-halo-width": 2})
+    w_service = width((13, .5), (16, 4), (18, 12))
+    w_minor = width((12, .6), (15, 5), (17, 14), (19, 40))
+    w_major = width((7, .8), (12, 3), (15, 9), (17, 22), (19, 60))
+    w_mway = width((5, 1), (10, 3), (13, 6), (15, 12), (17, 28), (19, 74))
+    grow = lambda w, by: w[:3] + [x if i % 2 == 0 else round(x + by, 1) for i, x in enumerate(w[3:])]
+    street = ["all", surface, cls(["minor", "raceway"])]
+    alley = ["all", surface, cls(["service", "track"])]
+    major = ["all", surface, cls(MAJOR)]
+    mway = ["all", surface, cls(["motorway"])]
+    road_size = ["interpolate", ["linear"], ["zoom"], 13, 11, 16, 15, 18, 18]
+    return {
+        "version": 8, "name": "DriveOS",
+        "sources": {"omt": {"type": "vector", "url": "https://tiles.openfreemap.org/planet"}},
+        "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        "layers": [
+            {"id": "background", "type": "background", "paint": {"background-color": c["bg"]}},
+            area("block", "landuse", c["block"], cls(["residential", "commercial", "industrial", "retail", "school", "university", "hospital"])),
+            area("green", "landcover", c["park"], cls(["wood", "grass"]), **{"fill-opacity": 0.8}),
+            area("park", "park", c["park"], **{"fill-opacity": 0.8}),
+            area("water", "water", c["water"], surface),
+            dict(id="river", type="line", source="omt", **{"source-layer": "waterway"}, paint={"line-color": c["water"], "line-width": width((10, 1), (17, 6))}),
+            road("tunnel", ["==", ["get", "brunnel"], "tunnel"], c["path"], w_minor, "butt", 11, **{"line-dasharray": [1, .6]}),
+            road("rail", cls(["rail", "transit"]), c["rail"], width((12, .6), (17, 3)), "butt", 12, **{"line-dasharray": [4, 2]}),
+            road("path", cls(["path"]), c["path"], width((15, 1), (18, 4)), minzoom=15),
+            road("alley", alley, c["path"], w_service, minzoom=14),
+            road("street-case", street, c["case"], grow(w_minor, 3), minzoom=13),
+            road("major-case", major, c["case"], grow(w_major, 4), minzoom=11),
+            road("mway-case", mway, c["case"], grow(w_mway, 4), minzoom=9),
+            road("street", street, c["minor"], w_minor, minzoom=11),
+            road("major", major, c["major"], w_major, minzoom=6),
+            road("mway", mway, c["mway"], w_mway),
+            dict(id="buildings", type="fill-extrusion", source="omt", minzoom=15, **{"source-layer": "building"},
+                 paint={"fill-extrusion-color": c["bld"], "fill-extrusion-opacity": 0.6,
+                        # Low blocks: enough depth to look 3D without hiding the road ahead
+                        "fill-extrusion-height": ["min", ["*", ["coalesce", ["get", "render_height"], 6], 0.45], 30]}),
+            label("street-name", "transportation_name", cls(["minor", "service", "track"]), road_size, c["dim"], line=True, minzoom=15),
+            label("major-name", "transportation_name", cls(MAJOR + ["motorway"]), ["interpolate", ["linear"], ["zoom"], 11, 12, 16, 17, 18, 20], c["text"], "Noto Sans Bold", True, 11),
+            label("water-name", "water_name", ["has", "name"], 14, c["dim"], "Noto Sans Italic", minzoom=9),
+            label("area-name", "place", cls(["suburb", "neighbourhood", "village"]), 15, c["dim"], minzoom=11, **{"text-max-width": 8}),
+            label("town-name", "place", cls(["town"]), 17, c["text"], "Noto Sans Bold", minzoom=7),
+            label("city-name", "place", cls(["city"]), 21, c["text"], "Noto Sans Bold", minzoom=4),
+        ],
+    }
+
+out = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "assets")
+for name, colors in (("map_night", NIGHT), ("map_day", DAY)):
+    with open(os.path.join(out, name + ".json"), "w") as f: json.dump(style(colors), f, indent=1)

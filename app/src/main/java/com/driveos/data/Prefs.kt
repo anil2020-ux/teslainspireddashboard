@@ -30,6 +30,7 @@ data class AppSettings(
     val headingUp: Boolean = true,
     val mapTheme: String = "Night",   // Day, Night, Auto
     val zoomWithSpeed: Boolean = true,
+    val mapZoom: Float = 0f,          // set with the + and - buttons on the map
     val traffic: Boolean = false,
     val tomtomKey: String = "",
 
@@ -105,6 +106,7 @@ object Prefs {
             headingUp = sp.getBoolean("headingUp", d.headingUp),
             mapTheme = sp.getString("mapTheme", d.mapTheme) ?: d.mapTheme,
             zoomWithSpeed = sp.getBoolean("zoomWithSpeed", d.zoomWithSpeed),
+            mapZoom = sp.getFloat("mapZoom", d.mapZoom),
             traffic = sp.getBoolean("traffic", d.traffic),
             tomtomKey = sp.getString("tomtomKey", d.tomtomKey) ?: d.tomtomKey,
             vehicleName = sp.getString("vehicleName", d.vehicleName) ?: d.vehicleName,
@@ -141,6 +143,7 @@ object Prefs {
             .putBoolean("headingUp", s.headingUp)
             .putString("mapTheme", s.mapTheme)
             .putBoolean("zoomWithSpeed", s.zoomWithSpeed)
+            .putFloat("mapZoom", s.mapZoom)
             .putBoolean("traffic", s.traffic)
             .putString("tomtomKey", s.tomtomKey)
             .putString("vehicleName", s.vehicleName)

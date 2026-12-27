@@ -46,6 +46,7 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.PropertyFactory
@@ -56,10 +57,8 @@ import org.maplibre.android.style.sources.TileSet
 import java.util.Calendar
 import kotlin.math.roundToInt
 
-private const val DAY_STYLE = "https://tiles.openfreemap.org/styles/positron"
-private const val NIGHT_STYLE = "https://tiles.openfreemap.org/styles/dark"
-
-private val CLUTTER = listOf("poi", "transit", "airport", "housenumber")
+private const val DAY_STYLE = "asset://map_day.json"     // made by scripts/make_map_styles.py
+private const val NIGHT_STYLE = "asset://map_night.json"
 
 private fun nightNow(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 18 }
 
@@ -80,7 +79,10 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
 
     val mapView = remember {
         MapLibre.getInstance(context)
-        MapView(context).apply { onCreate(null) }
+        // Tie street and label size to the dashboard's scale, so names are readable on any screen
+        val options = MapLibreMapOptions.createFromAttributes(context, null)
+            .pixelRatio((density.density * 1.3f).coerceAtLeast(1f))
+        MapView(context, options).apply { onCreate(null) }
     }
 
     DisposableEffect(lifecycle, mapView) {
@@ -135,8 +137,6 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
     LaunchedEffect(map, night, traffic, s.tomtomKey) {
         val m = map ?: return@LaunchedEffect
         m.setStyle(Style.Builder().fromUri(if (night) NIGHT_STYLE else DAY_STYLE)) { style ->
-            // Shops, bus stops and other pins are clutter while driving
-            style.layers.filter { l -> CLUTTER.any { l.id.contains(it) } }.forEach { style.removeLayer(it) }
             if (traffic) {
                 val url = "https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${s.tomtomKey}"
                 style.addSource(RasterSource("traffic", TileSet("2.1.0", url), 256))
@@ -148,13 +148,13 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
     }
 
     // Move with the car
-    LaunchedEffect(map, fix, follow, panelOpen, s.headingUp, s.zoomWithSpeed) {
+    LaunchedEffect(map, fix, follow, panelOpen, s.headingUp, s.zoomWithSpeed, s.mapZoom) {
         val m = map ?: return@LaunchedEffect
         val f = fix ?: return@LaunchedEffect
         if (f.hasBearing && f.speedMps > 1f) lastBearing[0] = f.bearing
         if (!follow) { updateMarker(m); return@LaunchedEffect }
 
-        val zoom = if (s.zoomWithSpeed) 17.0 - (f.mph / 75f).coerceIn(0f, 1f) * 2.5 else 16.5
+        val zoom = s.mapZoom + if (s.zoomWithSpeed) 17.6 - (f.mph / 75f).coerceIn(0f, 1f) * 1.8 else 17.0
         val pad = with(density) {
             doubleArrayOf(300.dp.toPx().toDouble(), 260.dp.toPx().toDouble(), (if (panelOpen) 440.dp else 0.dp).toPx().toDouble(), 80.dp.toPx().toDouble())
         }

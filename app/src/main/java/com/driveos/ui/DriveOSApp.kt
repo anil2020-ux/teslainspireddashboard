@@ -378,6 +378,12 @@ private fun MapButtons(modifier: Modifier) {
     val follow by MapUi.follow.collectAsStateWithLifecycle()
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         IconBtn(Ic.target, "Recenter on car", glass = true, tint = if (follow) LocalAccent.current else C.text) { MapUi.follow.value = true }
+        listOf(Triple(Ic.plus, "Zoom in", 0.5f), Triple(Ic.minus, "Zoom out", -0.5f)).forEach { (icon, label, step) ->
+            IconBtn(icon, label, glass = true) {
+                MapUi.follow.value = true
+                Prefs.update { it.copy(mapZoom = (it.mapZoom + step).coerceIn(-4f, 2f)) }
+            }
+        }
         IconBtn(Ic.search, "Search in navigation app", glass = true) {
             val f = DriveState.fix.value
             val at = if (f == null) "0,0" else "${f.lat},${f.lon}"
