@@ -6,7 +6,7 @@ on:
     inputs:
       out: { default: "ui-screens", description: "Branch for the pictures" }
       api: { default: "30" }
-      gpu: { default: "swiftshader_indirect" }
+      gpu: { default: "swangle_indirect" }   # swiftshader draws map text in the wrong color
       mapLib: { default: "" }
 
 permissions:
