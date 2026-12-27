@@ -1,5 +1,8 @@
 package com.driveos.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -173,6 +176,16 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        // Soft shade at the edges so the cards melt into the map
+        val right by animateFloatAsState(if (panelOpen) 0.7f else 0f, tween(300), label = "shade")
+        Canvas(Modifier.fillMaxSize()) {
+            val w = 460.dp.toPx()
+            drawRect(Brush.horizontalGradient(listOf(Color(0x8C06080A), Color.Transparent), 0f, w), size = Size(w, size.height))
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF06080A).copy(alpha = right)), size.width - w * 1.3f, size.width),
+                topLeft = Offset(size.width - w * 1.3f, 0f), size = Size(w * 1.3f, size.height),
+            )
+        }
         val px by MapUi.markerPx.collectAsStateWithLifecycle()
         val rot by MapUi.markerRotation.collectAsStateWithLifecycle()
         val p = px

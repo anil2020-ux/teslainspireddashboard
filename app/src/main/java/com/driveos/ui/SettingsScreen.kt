@@ -66,7 +66,7 @@ fun SettingsScreen(s: AppSettings, modifier: Modifier, onDone: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.ALERTS) }
     Row(modifier.card().blockTouches()) {
         Column(
-            Modifier.width(232.dp).fillMaxHeight().background(Color(0xFF101317)).padding(horizontal = 12.dp, vertical = 16.dp),
+            Modifier.width(232.dp).fillMaxHeight().background(Color(0x33000000)).padding(horizontal = 12.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             T("Settings", 20, weight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, bottom = 10.dp))
@@ -74,8 +74,8 @@ fun SettingsScreen(s: AppSettings, modifier: Modifier, onDone: () -> Unit) {
                 Box(
                     Modifier
                         .fillMaxWidth().height(50.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (t == tab) Color(0xFF232A32) else Color.Transparent)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (t == tab) Color(0x24FFFFFF) else Color.Transparent)
                         .clickable { tab = t }
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.CenterStart,

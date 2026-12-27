@@ -1,5 +1,21 @@
 package com.driveos.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Brush
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -106,51 +122,80 @@ private fun Home(s: AppSettings) {
 
         TopBar(s, Modifier.align(Alignment.TopStart)) { screen = Screen.WEATHER }
 
-        if (screen != Screen.SETTINGS) {
-            Column(
-                Modifier.padding(start = 16.dp, top = 60.dp).width(268.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                DriveCard(s) { askLimit = true }
-                if (s.showRange) RangeCard(s)
-                if (s.showMpg) MpgCard(s)
+        AnimatedVisibility(screen != Screen.SETTINGS, enter = fadeIn(tween(220)), exit = fadeOut(tween(160))) {
+            Box(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.padding(start = 16.dp, top = 64.dp).width(276.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    DriveCard(s) { askLimit = true }
+                    if (s.showRange || s.showMpg) GasCard(s)
+                }
+                MapButtons(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp))
+                MapCredit(
+                    s,
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = if (screen == Screen.MAP) 16.dp else 452.dp, bottom = 88.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xA60B0D10))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
             }
-            MapButtons(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp))
-            MapCredit(
-                s,
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = if (screen == Screen.MAP) 16.dp else 452.dp, bottom = 88.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xCC0B0D10))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
         }
 
-        when (screen) {
-            Screen.MAP -> {}
-            Screen.SETTINGS -> SettingsScreen(
-                s, Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 60.dp, bottom = 94.dp),
-            ) { screen = Screen.MUSIC }
-            else -> Box(
+        // Right panel slides in, and its content cross-fades between screens
+        val side = screen != Screen.MAP && screen != Screen.SETTINGS
+        var lastPanel by remember { mutableStateOf(Screen.MUSIC) }
+        val panel = if (side) screen else lastPanel
+        SideEffect { lastPanel = panel }
+        AnimatedVisibility(
+            side,
+            Modifier.align(Alignment.TopEnd),
+            enter = slideInHorizontally(spring(0.9f, 380f)) { it / 3 } + fadeIn(tween(220)),
+            exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(180)),
+        ) {
+            Box(
                 Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 16.dp, top = 60.dp, bottom = 94.dp)
-                    .width(420.dp)
-                    .fillMaxSize()
-                    .card()
-                    .blockTouches()
-                    .padding(20.dp),
+                    .padding(end = 16.dp, top = 64.dp, bottom = 94.dp)
+                    .width(420.dp).fillMaxHeight()
+                    .card().blockTouches(),
             ) {
-                when (screen) {
-                    Screen.TRIPS -> TripsPanel(s)
-                    Screen.PHONE -> PhonePanel()
-                    Screen.PROJECTION -> ProjectionPanel(s)
-                    Screen.BLUETOOTH -> BluetoothPanel()
-                    Screen.APPS -> AppsPanel()
-                    Screen.WEATHER -> WeatherPanel(s)
-                    else -> MusicPanel()
+                AnimatedContent(
+                    panel,
+                    transitionSpec = {
+                        (fadeIn(tween(240, 60)) + slideInVertically(tween(260)) { it / 24 }) togetherWith fadeOut(tween(110))
+                    },
+                    label = "panel",
+                ) { p ->
+                    if (p == Screen.MUSIC) MusicPanel() else {
+                        val tint = if (p == Screen.WEATHER) Color(0x664A7FC0) else Color.Transparent
+                        Box(
+                            Modifier.fillMaxSize()
+                                .background(Brush.verticalGradient(listOf(tint, Color.Transparent)))
+                                .padding(22.dp),
+                        ) {
+                            when (p) {
+                                Screen.TRIPS -> TripsPanel(s)
+                                Screen.PHONE -> PhonePanel()
+                                Screen.PROJECTION -> ProjectionPanel(s)
+                                Screen.BLUETOOTH -> BluetoothPanel()
+                                Screen.APPS -> AppsPanel()
+                                else -> WeatherPanel(s)
+                            }
+                        }
+                    }
                 }
+            }
+        }
+
+        AnimatedVisibility(
+            screen == Screen.SETTINGS,
+            enter = fadeIn(tween(220)) + scaleIn(spring(0.9f, 400f), initialScale = 0.96f),
+            exit = fadeOut(tween(160)),
+        ) {
+            SettingsScreen(s, Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 94.dp)) {
+                screen = Screen.MUSIC
             }
         }
 
@@ -180,17 +225,19 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onWeather: () -> Unit) {
     }
 
     Row(
-        modifier.fillMaxWidth().height(50.dp).background(Color(0xD10B0D10)).padding(horizontal = 24.dp),
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to Color(0xF006080A), 0.6f to Color(0xC406080A), 1f to Color.Transparent))
+            .padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         T(clock, 18, weight = FontWeight.SemiBold)
         Row(
             Modifier
-                .height(40.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(C.tile)
-                .clickable(onClick = onWeather)
+                .height(44.dp)
+                .tap(onClick = onWeather)
+                .clip(CircleShape)
+                .background(C.button)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -214,7 +261,7 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onWeather: () -> Unit) {
 
 @Composable
 private fun StatusItem(icon: ImageVector, text: String, ok: Boolean) {
-    val c = if (ok) Color(0xFFD5DAE0) else C.dim
+    val c = if (ok) Color(0xFFE6E9EC) else Color(0xFFBCC4CD)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Glyph(icon, 18.dp, c)
         T(text, 15, c, maxLines = 1)
@@ -228,17 +275,19 @@ private fun DriveCard(s: AppSettings, onSetLimit: () -> Unit) {
     val road by DriveState.roadName.collectAsStateWithLifecycle()
     val over by DriveState.overLimit.collectAsStateWithLifecycle()
     val f = fix
+    val speedColor by animateColorAsState(if (over) C.red else C.text, tween(300), label = "speed")
 
     Column(
-        Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 20.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 22.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text(
                     if (f == null) "--" else Fmt.speed(f.mph, s),
-                    color = if (over) C.red else C.text,
-                    fontSize = 78.sp, lineHeight = 78.sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp,
+                    color = speedColor,
+                    fontSize = 80.sp, lineHeight = 80.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-4).sp,
+                    style = BaseText,
                 )
                 T(Fmt.speedUnit(s), 14, C.dim, FontWeight.Medium)
             }
@@ -284,43 +333,41 @@ private fun LimitSign(limit: Int?, over: Boolean, s: AppSettings, onClick: () ->
     }
 }
 
+/** Miles left and gas mileage. Each part has its own switch in Settings > Vehicle. */
 @Composable
-private fun RangeCard(s: AppSettings) {
+private fun GasCard(s: AppSettings) {
     val summary by TripsRepo.summary.collectAsStateWithLifecycle()
     val total = summary.totalMiles
     val known = s.fillTotal >= 0f
     val range = VehicleMath.rangeMiles(s, total)
     val gal = VehicleMath.gallonsLeft(s, total)
-    val low = known && s.lowFuelAlert && range < 40
+    val low = known && s.showRange && s.lowFuelAlert && range < 40
 
     Column(
-        Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 22.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        T(if (low) "Low fuel · estimate" else "Est. range", 14, if (low) C.amber else C.dim)
-        T(if (known) Fmt.dist(range, s, 0) else "--", 30, if (low) C.amber else C.text, FontWeight.Bold)
-        if (known) {
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF2C333B))) {
-                val part = if (s.tankGal > 0f) (gal / s.tankGal).toFloat().coerceIn(0f, 1f) else 0f
-                Box(Modifier.fillMaxWidth(part).height(8.dp).background(if (low) C.amber else C.green))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            if (s.showRange) Column(Modifier.weight(1f)) {
+                T(if (low) "Low fuel" else "Miles left", 13, if (low) C.amber else C.dim)
+                T(if (known) "~" + Fmt.dist(range, s, 0) else "--", 28, if (low) C.amber else C.text, FontWeight.SemiBold)
             }
-            T("%.1f of %.1f gal".format(gal, s.tankGal), 13, C.dim)
-        } else T("Fill the tank, then tap below to start", 13, C.dim)
-        Btn("I just filled up", Modifier.fillMaxWidth(), height = 44.dp) {
-            Prefs.update { it.copy(fillTotal = TripsRepo.totalMiles.toFloat()) }
+            if (s.showMpg) Column(horizontalAlignment = if (s.showRange) Alignment.End else Alignment.Start) {
+                T("Gas mileage", 13, C.dim)
+                T("%.0f mpg".format(s.mpg), if (s.showRange) 18 else 28, weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 3.dp))
+            }
         }
-    }
-}
-
-/** What the car gets per gallon, as typed in Settings > Vehicle. */
-@Composable
-private fun MpgCard(s: AppSettings) {
-    Row(
-        Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        T("Gas mileage", 14, C.dim, modifier = Modifier.weight(1f))
-        T("%.1f mpg".format(s.mpg), 18, weight = FontWeight.SemiBold)
+        if (s.showRange) {
+            if (known) {
+                val part = if (s.tankGal > 0f) (gal / s.tankGal).toFloat().coerceIn(0f, 1f) else 0f
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0x24FFFFFF))) {
+                    Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).background(if (low) C.amber else C.green))
+                }
+            } else T("Fill the tank, then tap below to start", 13, C.dim)
+            Btn("I just filled up", Modifier.fillMaxWidth(), height = 44.dp) {
+                Prefs.update { it.copy(fillTotal = TripsRepo.totalMiles.toFloat()) }
+            }
+        }
     }
 }
 
@@ -330,8 +377,8 @@ private fun MapButtons(modifier: Modifier) {
     val muted by DriveState.alertsMuted.collectAsStateWithLifecycle()
     val follow by MapUi.follow.collectAsStateWithLifecycle()
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        IconBtn(Ic.target, "Recenter on car", tint = if (follow) LocalAccent.current else C.text) { MapUi.follow.value = true }
-        IconBtn(Ic.search, "Search in navigation app") {
+        IconBtn(Ic.target, "Recenter on car", glass = true, tint = if (follow) LocalAccent.current else C.text) { MapUi.follow.value = true }
+        IconBtn(Ic.search, "Search in navigation app", glass = true) {
             val f = DriveState.fix.value
             val at = if (f == null) "0,0" else "${f.lat},${f.lon}"
             context.open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=")), "Install Google Maps or Waze to navigate")
@@ -339,7 +386,7 @@ private fun MapButtons(modifier: Modifier) {
         IconBtn(
             if (muted) Ic.muted else Ic.sound,
             if (muted) "Unmute speed alerts" else "Mute speed alerts",
-            tint = if (muted) C.red else C.text,
+            tint = if (muted) C.red else C.text, glass = true,
         ) { DriveState.alertsMuted.value = !muted }
     }
 }
@@ -354,25 +401,29 @@ private fun Dock(current: Screen, modifier: Modifier, onPick: (Screen) -> Unit) 
         vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
     }
     Row(
-        modifier.fillMaxWidth().height(80.dp).background(C.dock).blockTouches().padding(horizontal = 20.dp),
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.32f to Color(0xD906080A), 1f to Color(0xFA06080A)))
+            .padding(top = 32.dp)
+            .height(80.dp).blockTouches().padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Screen.entries.filter { it != Screen.WEATHER }.forEach { sc ->
             val on = sc == current
+            val bg by animateColorAsState(if (on) Color(0x2EFFFFFF) else Color.Transparent, tween(220), label = "dock")
+            val fg by animateColorAsState(if (on) LocalAccent.current else Color(0xFFDDE2E7), tween(220), label = "dockIcon")
             IconBtn(
                 sc.icon, sc.label, Modifier.width(76.dp), size = 60.dp, iconSize = 28.dp,
-                background = if (on) LocalAccent.current else C.dock,
-                tint = if (on) C.onAccent else C.text,
+                background = bg, tint = fg,
             ) { onPick(sc) }
         }
         Spacer(Modifier.weight(1f))
-        Btn("−", Modifier.size(56.dp), C.dock) { step(AudioManager.ADJUST_LOWER) }
+        Btn("−", Modifier.size(56.dp), Color.Transparent) { step(AudioManager.ADJUST_LOWER) }
         Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             T("Volume", 12, C.dim)
             T("$vol", 16)
         }
-        Btn("+", Modifier.size(56.dp), C.dock) { step(AudioManager.ADJUST_RAISE) }
+        Btn("+", Modifier.size(56.dp), Color.Transparent) { step(AudioManager.ADJUST_RAISE) }
     }
 }
 

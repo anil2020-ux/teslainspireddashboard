@@ -1,5 +1,18 @@
 package com.driveos.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import com.driveos.R
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -56,10 +69,10 @@ object C {
     val dock = Color(0xFF0B0D10)
     val panel = Color(0xFF14181D)
     val line = Color(0xFF262C33)
-    val tile = Color(0xFF1A1F25)
-    val button = Color(0xFF1F262D)
+    val tile = Color(0x12FFFFFF)     // see-through, so panels read as one sheet of glass
+    val button = Color(0x1CFFFFFF)
     val text = Color(0xFFF2F4F6)
-    val dim = Color(0xFFA3ACB6)
+    val dim = Color(0xFFB4BCC6)
     val onAccent = Color(0xFF04122B)
     val green = Color(0xFF5EE09A)
     val amber = Color(0xFFF7C46C)
@@ -67,6 +80,33 @@ object C {
 }
 
 val LocalAccent = staticCompositionLocalOf { Color(0xFF3E8BFF) }
+
+val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+)
+
+/** Inter with fixed-width digits, so speed and clock don't jiggle. */
+val BaseText = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum")
+
+private val glassFill = Brush.verticalGradient(listOf(Color(0xE8191E25), Color(0xE80C0F13)))
+private val glassEdge = Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color(0x08FFFFFF)))
+
+fun Modifier.glass(shape: Shape): Modifier = this.clip(shape).background(glassFill).border(1.dp, glassEdge, shape)
+
+/** A tap that gently presses in, used by every button in the app. */
+@Composable
+fun Modifier.tap(label: String? = null, role: Role = Role.Button, onClick: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.6f, stiffness = 700f), label = "press")
+    return this
+        .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (pressed) 0.8f else 1f }
+        .clickable(interactionSource = source, indication = null, role = role, onClick = onClick)
+        .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
+}
 
 /** Line icons drawn on a 24x24 grid. */
 object Ic {
@@ -134,6 +174,7 @@ fun T(
         textAlign = align,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
+        style = BaseText,
     )
 }
 
@@ -142,15 +183,12 @@ fun Glyph(icon: ImageVector, size: Dp = 24.dp, tint: Color = C.text) {
     Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(size), tint = tint)
 }
 
-fun Modifier.card(): Modifier = this
-    .clip(RoundedCornerShape(20.dp))
-    .background(C.panel)
-    .border(1.dp, C.line, RoundedCornerShape(20.dp))
+fun Modifier.card(): Modifier = this.glass(RoundedCornerShape(28.dp))
 
 /** Swallows taps so they don't fall through a panel onto the map. */
 @Composable
 fun Modifier.blockTouches(): Modifier = this.clickable(
-    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+    interactionSource = remember { MutableInteractionSource() },
     indication = null,
     onClick = {},
 )
@@ -162,18 +200,17 @@ fun IconBtn(
     modifier: Modifier = Modifier,
     size: Dp = 56.dp,
     iconSize: Dp = 24.dp,
-    background: Color = C.panel,
+    background: Color = Color.Transparent,
     tint: Color = C.text,
-    corner: Dp = 16.dp,
+    corner: Dp = 28.dp,
+    glass: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
         modifier
             .size(size)
-            .clip(RoundedCornerShape(corner))
-            .background(background)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .tap(label, onClick = onClick)
+            .then(if (glass) Modifier.glass(RoundedCornerShape(corner)) else Modifier.clip(RoundedCornerShape(corner)).background(background)),
         contentAlignment = Alignment.Center,
     ) { Glyph(icon, iconSize, tint) }
 }
@@ -190,9 +227,9 @@ fun Btn(
     Box(
         modifier
             .heightIn(min = height)
-            .clip(RoundedCornerShape(12.dp))
+            .tap(onClick = onClick)
+            .clip(RoundedCornerShape(16.dp))
             .background(background)
-            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) { T(text, 15, color, FontWeight.Medium, align = TextAlign.Center) }
@@ -200,16 +237,18 @@ fun Btn(
 
 @Composable
 fun Toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
+    val track by animateColorAsState(if (on) LocalAccent.current else Color(0x38FFFFFF), label = "track")
+    val knob by animateDpAsState(if (on) 24.dp else 0.dp, spring(dampingRatio = 0.75f, stiffness = 500f), label = "knob")
     Box(
         Modifier
             .size(width = 60.dp, height = 36.dp)
             .clip(CircleShape)
-            .background(if (on) LocalAccent.current else Color(0xFF3A434D))
+            .background(track)
             .clickable(role = Role.Switch) { onChange(!on) }
             .semantics { contentDescription = "$label, ${if (on) "on" else "off"}" }
             .padding(4.dp),
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-    ) { Box(Modifier.size(28.dp).clip(CircleShape).background(Color.White)) }
+        contentAlignment = Alignment.CenterStart,
+    ) { Box(Modifier.offset(x = knob).size(28.dp).clip(CircleShape).background(Color.White)) }
 }
 
 @Composable
@@ -241,7 +280,7 @@ fun SettingRow(title: String, note: String? = null, control: @Composable () -> U
             }
             control()
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
     }
 }
 
@@ -264,7 +303,7 @@ fun Field(
                 value = text,
                 onValueChange = { text = it },
                 singleLine = true,
-                textStyle = TextStyle(color = C.text, fontSize = 16.sp),
+                textStyle = BaseText.copy(color = C.text, fontSize = 16.sp),
                 cursorBrush = SolidColor(C.text),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text,
@@ -279,7 +318,7 @@ fun Field(
                             .height(46.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(C.tile)
-                            .border(1.dp, C.line, RoundedCornerShape(10.dp))
+                            .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) { inner() }

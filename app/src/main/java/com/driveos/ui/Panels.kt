@@ -1,5 +1,13 @@
 package com.driveos.ui
 
+import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
@@ -75,7 +83,7 @@ private fun PanelTitle(text: String, side: String? = null) {
 
 @Composable
 private fun Tile(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(C.tile).padding(horizontal = 14.dp, vertical = 11.dp)) { content() }
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(C.tile).padding(horizontal = 14.dp, vertical = 11.dp)) { content() }
 }
 
 // ---------------------------------------------------------------- Music
@@ -88,7 +96,7 @@ fun MusicPanel() {
     val n = np
 
     if (!access) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PanelTitle("Music")
             T("To show and control what's playing, turn on notification access for DriveOS. You only do this once.", 15, C.dim)
             Btn("Turn on access", Modifier.fillMaxWidth(), LocalAccent.current, C.onAccent, 56.dp) {
@@ -110,44 +118,74 @@ fun MusicPanel() {
         }
     }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        PanelTitle("Now playing")
+    // Cover art fills the card and melts into a dark shade of its own color
+    val art = n?.art
+    val base by animateColorAsState(remember(art) { ambient(art) }, tween(600), label = "ambient")
+    Box(Modifier.fillMaxSize().background(base)) {
+        if (art != null) {
+            Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxWidth().height(400.dp), contentScale = ContentScale.Crop)
+        } else {
+            Box(
+                Modifier.fillMaxWidth().height(330.dp)
+                    .background(Brush.verticalGradient(listOf(LocalAccent.current.copy(alpha = 0.35f), Color.Transparent))),
+                contentAlignment = Alignment.Center,
+            ) { Glyph(Ic.music, 88.dp, Color(0xB3FFFFFF)) }
+        }
         Box(
-            Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1D2836)),
-            contentAlignment = Alignment.Center,
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0f to Color.Transparent, 0.32f to base.copy(alpha = 0.05f), 0.6f to base.copy(alpha = 0.93f), 0.7f to base),
+            ),
+        )
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
         ) {
-            val art = n?.art
-            if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Glyph(Ic.music, 72.dp, Color(0xFF6F8BB0))
-        }
-        Column {
-            T(n?.title ?: "Nothing playing", 22, weight = FontWeight.SemiBold, maxLines = 1)
-            T(n?.artist ?: if (n == null) "Start music on your phone or in any app" else " ", 15, C.dim, maxLines = 1)
-        }
-        if (n != null && n.durationMs > 0) {
-            val pos = position.coerceIn(0, n.durationMs)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF2C333B))) {
-                    Box(Modifier.fillMaxWidth(pos.toFloat() / n.durationMs).height(6.dp).background(C.text))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    T(mmss(pos), 12, C.dim); T(mmss(n.durationMs), 12, C.dim)
+            Column {
+                T(n?.title ?: "Nothing playing", 26, weight = FontWeight.SemiBold, maxLines = 1)
+                T(n?.artist ?: if (n == null) "Start music on your phone or in any app" else " ", 16, Color(0xD9FFFFFF), maxLines = 1)
+            }
+            if (n != null && n.durationMs > 0) {
+                val pos = position.coerceIn(0, n.durationMs)
+                Column {
+                    // Tap anywhere on the line to jump there
+                    Box(
+                        Modifier.fillMaxWidth().height(28.dp).pointerInput(n.durationMs) {
+                            detectTapGestures { MediaRepo.seekTo((it.x / size.width * n.durationMs).toLong()) }
+                        },
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color(0x40FFFFFF)))
+                        Box(Modifier.fillMaxWidth(pos.toFloat() / n.durationMs).height(5.dp).clip(CircleShape).background(Color.White))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        T(mmss(pos), 13, Color(0xD9FFFFFF)); T(mmss(n.durationMs), 13, Color(0xD9FFFFFF))
+                    }
                 }
             }
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconBtn(Ic.prev, "Previous track", size = 64.dp, background = C.button, corner = 32.dp) { MediaRepo.previous() }
-            IconBtn(
-                if (n?.playing == true) Ic.pause else Ic.play, if (n?.playing == true) "Pause" else "Play",
-                size = 80.dp, iconSize = 32.dp, background = C.text, tint = C.dock, corner = 40.dp,
-            ) { MediaRepo.playPause() }
-            IconBtn(Ic.next, "Next track", size = 64.dp, background = C.button, corner = 32.dp) { MediaRepo.next() }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconBtn(Ic.prev, "Previous track", size = 68.dp, iconSize = 32.dp, corner = 34.dp) { MediaRepo.previous() }
+                IconBtn(
+                    if (n?.playing == true) Ic.pause else Ic.play, if (n?.playing == true) "Pause" else "Play",
+                    size = 84.dp, iconSize = 36.dp, background = Color.White, tint = C.dock, corner = 42.dp,
+                ) { MediaRepo.playPause() }
+                IconBtn(Ic.next, "Next track", size = 68.dp, iconSize = 32.dp, corner = 34.dp) { MediaRepo.next() }
+            }
         }
     }
+}
+
+/** Average color of the cover, darkened enough for white text. */
+private fun ambient(art: Bitmap?): Color {
+    val dark = Color(0xFF0E1115)
+    if (art == null) return dark
+    return try {
+        val soft = if (art.config == Bitmap.Config.HARDWARE) art.copy(Bitmap.Config.ARGB_8888, false) else art
+        lerp(Color(Bitmap.createScaledBitmap(soft, 1, 1, true).getPixel(0, 0)), dark, 0.78f)
+    } catch (_: Exception) { dark }
 }
 
 private fun mmss(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
@@ -160,40 +198,42 @@ fun PhonePanel() {
     var number by remember { mutableStateOf("") }
     val keys = listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PanelTitle("Phone")
-        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
             T(
-                number.ifEmpty { "Enter a number" }, if (number.isEmpty()) 17 else 28,
-                if (number.isEmpty()) C.dim else C.text, modifier = Modifier.weight(1f), maxLines = 1,
+                number.ifEmpty { "Enter a number" }, if (number.isEmpty()) 18 else if (number.length > 12) 26 else 34,
+                if (number.isEmpty()) C.dim else C.text, FontWeight.Medium, maxLines = 1,
             )
-            IconBtn(Ic.back, "Delete digit", size = 48.dp, tint = C.dim) { number = number.dropLast(1) }
         }
         keys.chunked(3).forEach { row ->
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 row.forEach { (k, sub) ->
                     Column(
-                        Modifier
-                            .weight(1f).fillMaxHeight()
-                            .clip(RoundedCornerShape(14.dp)).background(C.button)
-                            .clickable { if (number.length < 18) number += k },
+                        Modifier.size(80.dp).tap(k) { if (number.length < 18) number += k }.clip(CircleShape).background(C.button),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        T(k, 24, weight = FontWeight.Medium)
+                        T(k, 28, weight = FontWeight.Medium)
                         if (sub.isNotEmpty()) T(sub, 11, C.dim)
                     }
                 }
             }
         }
-        Btn("Call", Modifier.fillMaxWidth(), Color(0xFF2FBF71), Color(0xFF04220F), 58.dp) {
-            if (number.isEmpty()) context.toast("Enter a number first")
-            else context.open(
-                Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))),
-                "No phone app answered. Open the unit's Bluetooth phone app from Apps.",
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.size(80.dp))
+            IconBtn(Ic.phone, "Call", size = 80.dp, iconSize = 32.dp, background = Color(0xFF34C77B), tint = Color(0xFF04220F), corner = 40.dp) {
+                if (number.isEmpty()) context.toast("Enter a number first")
+                else context.open(
+                    Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))),
+                    "No phone app answered. Open the unit's Bluetooth phone app from Apps.",
+                )
+            }
+            IconBtn(Ic.back, "Delete digit", size = 80.dp, iconSize = 28.dp, tint = C.dim, corner = 40.dp) { number = number.dropLast(1) }
         }
-        T("Hands the number to the unit's own phone app.", 12, C.dim)
     }
 }
 
@@ -250,7 +290,7 @@ private fun AppGrid(apps: List<AppEntry>, modifier: Modifier = Modifier, onPick:
     ) {
         items(apps, key = { it.pkg }) { a ->
             Column(
-                Modifier.height(108.dp).clip(RoundedCornerShape(14.dp)).background(C.tile).clickable { onPick(a) }.padding(8.dp),
+                Modifier.height(108.dp).tap { onPick(a) }.clip(RoundedCornerShape(20.dp)).background(C.tile).padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
             ) {
@@ -355,7 +395,7 @@ fun WeatherPanel(s: AppSettings) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             w.hourly.forEach { h ->
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(C.tile).padding(vertical = 10.dp),
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(C.tile).padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) { T(h.label, 12, C.dim); T(Fmt.temp(h.tempF, s), 17, weight = FontWeight.SemiBold); T("${h.rainPct}%", 12, C.dim) }
             }
