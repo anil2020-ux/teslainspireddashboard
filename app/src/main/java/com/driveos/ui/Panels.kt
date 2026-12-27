@@ -139,7 +139,7 @@ fun MusicPanel() {
     var showQueue by rememberSaveable { mutableStateOf(false) }
     // The queue gets the whole card to itself, so nothing sits on top of the cover
     BackHandler(showQueue) { showQueue = false }
-    if (showQueue && n != null && n.queue.isNotEmpty()) {
+    if (showQueue && n != null) {
         QueueView(n, base) { showQueue = false }
         return
     }
@@ -198,14 +198,14 @@ fun MusicPanel() {
             }
             // One quiet line: the next song. Tap for the rest.
             val next = n?.queue?.firstOrNull()
-            if (next != null) Row(
+            if (n != null && (n.all.isNotEmpty() || n.canSearch)) Row(
                 Modifier.fillMaxWidth().tap("Show up next") { showQueue = true }
                     .clip(RoundedCornerShape(18.dp)).background(C.tile).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 T("Up next", 13, C.dim, FontWeight.SemiBold)
-                T(next.title, 15, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
-                T("${n.queue.size}", 13, C.dim)
+                T(next?.title ?: "Find a song", 15, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                Glyph(Ic.search, 20.dp, C.dim)
             }
         }
     }
@@ -213,16 +213,40 @@ fun MusicPanel() {
 
 @Composable
 private fun QueueView(n: NowPlaying, base: Color, onClose: () -> Unit) {
+    var q by rememberSaveable { mutableStateOf("") }
+    val text = q.trim()
+    val typing = q.isNotEmpty()
+    // Searching looks through the whole list, songs already played too
+    val list = if (text.isEmpty()) n.queue else n.all.filter {
+        it.title.contains(text, ignoreCase = true) || it.subtitle?.contains(text, ignoreCase = true) == true
+    }
+    fun search() { if (n.canSearch && text.isNotEmpty()) { MediaRepo.playSearch(text); onClose() } }
+
     Column(Modifier.fillMaxSize().background(base).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (!typing) Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 6.dp)) {
                 T("Up next", 24, weight = FontWeight.SemiBold)
                 T(n.sourceName ?: "Now playing", 13, C.dim, maxLines = 1)
             }
             IconBtn(Ic.close, "Back to the player", size = 56.dp, background = C.button, corner = 28.dp) { onClose() }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Input(q, "Search songs or artists", Modifier.weight(1f), onDone = { search() }) { q = it }
+            if (typing) IconBtn(Ic.close, "Clear search", size = 50.dp, background = C.button, corner = 16.dp) { q = "" }
+        }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(n.queue) { track ->
+            if (n.canSearch && text.isNotEmpty()) item {
+                Row(
+                    Modifier.fillMaxWidth().tap("Play $text") { search() }
+                        .clip(RoundedCornerShape(18.dp)).background(LocalAccent.current).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Glyph(Ic.play, 22.dp, C.onAccent)
+                    T("Play \"$text\" in ${n.sourceName ?: "music app"}", 16, C.onAccent, FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+            if (list.isEmpty()) item { T(if (text.isEmpty()) "Nothing queued" else "Not in this list", 15, C.dim) }
+            items(list) { track ->
                 Row(
                     Modifier.fillMaxWidth().tap("Play ${track.title}") { MediaRepo.playQueueItem(track.id); onClose() }
                         .clip(RoundedCornerShape(18.dp)).background(C.tile).padding(10.dp),
@@ -240,8 +264,8 @@ private fun QueueView(n: NowPlaying, base: Color, onClose: () -> Unit) {
                 }
             }
         }
-        // What's playing stays in reach
-        Row(
+        // What's playing stays in reach, except while the keyboard is up
+        if (!typing) Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0x59000000)).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

@@ -4,7 +4,8 @@
     "name": "0.5.1",
     "features": [
       "Up next has its own clean view with big rows",
-      "Songs you've already played no longer show in Up next"
+      "Songs you've already played no longer show in Up next",
+      "Search your song list, or ask the music app to play something by name"
     ]
   },
   {

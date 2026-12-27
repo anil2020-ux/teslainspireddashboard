@@ -30,7 +30,9 @@ data class NowPlaying(
     val playing: Boolean,
     val appPackage: String?,
     val sourceName: String?,
-    val queue: List<QueueTrack>,
+    val queue: List<QueueTrack>,                    // still to come
+    val all: List<QueueTrack> = queue,              // the whole list, for searching
+    val canSearch: Boolean = false,                 // the music app can play a song by name
 )
 
 data class QueueTrack(val id: Long, val title: String, val subtitle: String?, val art: Bitmap? = null)
@@ -117,16 +119,21 @@ object MediaRepo {
             queue = c.queue.orEmpty().let { q ->
                 val at = q.indexOfFirst { it.queueId == st?.activeQueueItemId }
                 if (at < 0) q else q.drop(at + 1)
-            }.map { item ->
-                QueueTrack(
-                    id = item.queueId,
-                    title = item.description.title?.toString() ?: "Untitled",
-                    subtitle = item.description.subtitle?.toString() ?: item.description.description?.toString(),
-                    art = item.description.iconBitmap,
-                )
-            },
+            }.map(::track),
+            all = c.queue.orEmpty().map(::track),
+            canSearch = (st?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH != 0L,
         )
     }
+
+    private fun track(item: MediaSession.QueueItem) = QueueTrack(
+        id = item.queueId,
+        title = item.description.title?.toString() ?: "Untitled",
+        subtitle = item.description.subtitle?.toString() ?: item.description.description?.toString(),
+        art = item.description.iconBitmap,
+    )
+
+    /** Ask the music app to find a song or artist and play it. */
+    fun playSearch(text: String) { controller?.transportControls?.playFromSearch(text, null) }
 
     fun playPause() {
         val c = controller ?: return
