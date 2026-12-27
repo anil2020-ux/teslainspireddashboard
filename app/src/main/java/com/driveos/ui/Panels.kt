@@ -18,6 +18,7 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -274,7 +275,7 @@ fun AppsPanel(onInternalInDriveOS: (Screen) -> Unit = {}) {
                 isMusicApp(a) -> onInternalInDriveOS(Screen.MUSIC)
                 isPhoneApp(a) -> onInternalInDriveOS(Screen.PHONE)
                 isNavigationApp(a) -> onInternalInDriveOS(Screen.MAP)
-                isBluetoothApp(a) -> onInternalInDriveOS(Screen.BLUETOOTH)
+                isBluetoothApp(a) -> onInternalInDriveOS(Screen.CONNECT)
                 isSettingsApp(a) -> onInternalInDriveOS(Screen.SETTINGS)
                 else -> {
                     if (a.pkg == Prefs.settings.value.projectionPackage) DriveState.projectionOpenedByUserAt = System.currentTimeMillis()

@@ -20,7 +20,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Brush
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
+import android.net.Uri
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -198,7 +200,6 @@ private fun Home(s: AppSettings) {
                                 Screen.PROJECTION -> ProjectionPanel(s)
                                 Screen.CONNECT -> ConnectPanel()
                                 Screen.SEARCH -> NavPanel(s) { screen = Screen.MAP }
-                                Screen.BLUETOOTH -> BluetoothPanel()
                                 Screen.APPS -> AppsPanel { screen = it }
                                 else -> WeatherPanel(s)
                             }
