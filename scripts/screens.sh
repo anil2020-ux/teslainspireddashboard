@@ -35,10 +35,12 @@ read X Y < <(adb exec-out uiautomator dump /dev/tty 2>/dev/null | python3 -c "
 import re,sys
 m=re.search(r'text=\"Update now\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(0,0)")
 echo "update button at $X $Y" >> shots/versions.txt
-adb shell input tap $X $Y; sleep 15; shot update-install
+adb shell input tap $X $Y; sleep 10; shot update-install
+for i in $(seq 1 25); do
 read X Y < <(adb exec-out uiautomator dump /dev/tty 2>/dev/null | python3 -c "
 import re,sys
 m=re.search(r'text=\"(?:UPDATE|Update|INSTALL|Install)\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(0,0)")
+[ "$X" != 0 ] && break; sleep 4; done; shot update-confirm
 echo "android button at $X $Y" >> shots/versions.txt
 adb shell input tap $X $Y; sleep 20
 adb shell dumpsys package com.driveos | grep versionName >> shots/versions.txt
