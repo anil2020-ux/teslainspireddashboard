@@ -1,5 +1,12 @@
 [
   {
+    "code": 13,
+    "name": "0.9.3",
+    "features": [
+      "The blue route line now disappears behind the car, so only the road ahead shows"
+    ]
+  },
+  {
     "code": 12,
     "name": "0.9.2",
     "features": [

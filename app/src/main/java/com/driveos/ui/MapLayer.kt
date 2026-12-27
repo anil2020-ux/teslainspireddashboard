@@ -2,6 +2,7 @@ package com.driveos.ui
 
 import androidx.compose.runtime.mutableIntStateOf
 import com.driveos.service.NavRepo
+import com.driveos.service.Route
 import com.driveos.service.CarFeaturesRepo
 import com.driveos.service.Place
 import com.driveos.service.Turn
@@ -234,13 +235,18 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         if (choosing == null && wasChoosing) MapUi.follow.value = true
         wasChoosing = choosing != null
     }
-    LaunchedEffect(map, styled, route) {
+    // Only the road still ahead is drawn. It starts a moment back, where the gliding car is right now.
+    val driven = nav?.takeIf { choosing == null && it.route === route }?.let { n ->
+        val r = n.route ?: return@let null
+        (r.meters - n.remainM - (fix?.speedMps ?: 0f) * 0.7).coerceAtLeast(0.0)
+    } ?: 0.0
+    LaunchedEffect(map, styled, route, driven) {
         val style = map?.style ?: return@LaunchedEffect
         if (styled == 0 || !style.isFullyLoaded) return@LaunchedEffect
-        val pts = route?.let { r -> r.lats.indices.map { Point.fromLngLat(r.lons[it], r.lats[it]) } }.orEmpty()
+        val pts = route?.let { r -> ahead(r, driven) }.orEmpty()
         val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
         style.getSourceAs<GeoJsonSource>("route")?.let { if (pts.isEmpty()) it.setGeoJson(empty) else it.setGeoJson(LineString.fromLngLats(pts)) }
-        style.getSourceAs<GeoJsonSource>("dest")?.let { if (pts.isEmpty()) it.setGeoJson(empty) else it.setGeoJson(pts.last()) }
+        style.getSourceAs<GeoJsonSource>("dest")?.let { if (route == null) it.setGeoJson(empty) else it.setGeoJson(Point.fromLngLat(route.lons.last(), route.lats.last())) }
     }
 
     // White dot where the next turn is
@@ -408,4 +414,17 @@ fun MapCredit(s: AppSettings, modifier: Modifier = Modifier) {
         "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" + if (trafficOn(s)) " · Traffic © TomTom" else "",
         11, Color(0xFFC4CBD3), modifier = modifier,
     )
+}
+
+/** The points of [r] from [from] meters along it to the end. */
+private fun ahead(r: Route, from: Double): List<Point> {
+    val next = r.along.indexOfFirst { it > from }
+    if (next < 0) return emptyList()
+    val out = ArrayList<Point>(r.lats.size - next + 1)
+    if (next > 0) {
+        val t = (from - r.along[next - 1]) / (r.along[next] - r.along[next - 1])
+        out += Point.fromLngLat(r.lons[next - 1] + t * (r.lons[next] - r.lons[next - 1]), r.lats[next - 1] + t * (r.lats[next] - r.lats[next - 1]))
+    }
+    for (i in next until r.lats.size) out += Point.fromLngLat(r.lons[i], r.lats[i])
+    return if (out.size < 2) emptyList() else out
 }
