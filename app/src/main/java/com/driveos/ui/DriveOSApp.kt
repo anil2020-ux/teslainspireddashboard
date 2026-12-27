@@ -156,6 +156,7 @@ private fun Home(s: AppSettings) {
                         if (s.showRange || s.showMpg) GasCard(s)
                     }
                 }
+                GasSuggestion(s, Modifier.align(Alignment.BottomStart).padding(bottom = 94.dp))
                 MapButtons(Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
                 MapCredit(
                     s,
@@ -205,7 +206,7 @@ private fun Home(s: AppSettings) {
                                 Screen.PHONE -> PhonePanel()
                                 Screen.PROJECTION -> ProjectionPanel(s)
                                 Screen.CONNECT -> ConnectPanel()
-                                Screen.SEARCH -> NavPanel(s) { screen = Screen.MAP }
+                                Screen.SEARCH -> NavPanel(s, onStarted = { screen = Screen.MAP }, onMusic = { screen = Screen.MUSIC })
                                 Screen.APPS -> AppsPanel { screen = it }
                                 else -> WeatherPanel(s)
                             }

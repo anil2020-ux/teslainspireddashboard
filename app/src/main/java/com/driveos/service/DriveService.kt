@@ -57,6 +57,7 @@ class DriveService : Service(), LocationListener {
 
     override fun onCreate() {
         super.onCreate()
+        CarFeaturesRepo.loadParked(this)
         startAsForeground()
         alerts = SpeedAlertManager(this)
         NavRepo.speak = { alerts.say(it) }
@@ -78,6 +79,7 @@ class DriveService : Service(), LocationListener {
 
     override fun onDestroy() {
         TripTracker.finish()
+        CarFeaturesRepo.finish(this)
         try { lm.removeUpdates(this) } catch (_: Exception) {}
         gnssCallback?.let { try { lm.unregisterGnssStatusCallback(it) } catch (_: Exception) {} }
         btReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
@@ -142,6 +144,7 @@ class DriveService : Service(), LocationListener {
             accuracy = if (location.hasAccuracy()) location.accuracy else 50f,
             time = System.currentTimeMillis(),
         )
+        CarFeaturesRepo.onFix(this, fix)
         DriveState.fix.value = fix
         TripTracker.onFix(fix)
         NavRepo.onFix(fix)

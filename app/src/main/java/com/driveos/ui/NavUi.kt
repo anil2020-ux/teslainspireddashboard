@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +41,7 @@ import com.driveos.data.Prefs
 import com.driveos.service.NavRepo
 import com.driveos.service.NavState
 import com.driveos.service.Place
+import com.driveos.service.BitChordLibrary
 import com.driveos.service.Turn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -123,12 +125,14 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
 }
 
 @Composable
-fun NavPanel(s: AppSettings, onStarted: () -> Unit) {
+fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
+    val context = LocalContext.current
     val nav by NavRepo.nav.collectAsStateWithLifecycle()
     var q by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
-    fun go(p: Place) { NavRepo.start(p); MapUi.follow.value = true; onStarted() }
+    var selected by remember { mutableStateOf<Place?>(null) }
+    fun go(p: Place) { selected = p; NavRepo.start(p); MapUi.follow.value = true; onStarted() }
     // Suggestions while typing, a moment after the last letter
     LaunchedEffect(q) {
         val text = q.trim()
@@ -143,8 +147,13 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit) {
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!typing) T("Where to?", 22, weight = FontWeight.SemiBold)
+        CarSavedPlaces(s, selected ?: results?.firstOrNull()) { go(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Input(q, "Address, store or city", Modifier.weight(1f)) { q = it }
+            CarVoiceSearch(
+                onNavigation = { q = it },
+                onMusic = { BitChordLibrary.connect(context); onMusic() },
+            )
             if (typing) IconBtn(Ic.close, "Clear", size = 50.dp, background = C.button, corner = 16.dp) { q = "" }
         }
         note?.let { T(it, 15, C.dim) }

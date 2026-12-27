@@ -2,6 +2,7 @@ package com.driveos.ui
 
 import androidx.compose.runtime.mutableIntStateOf
 import com.driveos.service.NavRepo
+import com.driveos.service.CarFeaturesRepo
 import com.driveos.service.Place
 import com.driveos.service.Turn
 import org.maplibre.android.style.expressions.Expression
@@ -45,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.material3.Icon
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -89,6 +91,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     var styled by remember { mutableIntStateOf(0) }
     val nav by NavRepo.nav.collectAsStateWithLifecycle()
     var placed by remember { mutableStateOf(false) }
+    var parkedPx by remember { mutableStateOf<Offset?>(null) }
     val lastBearing = remember { floatArrayOf(0f) }
 
     val mapView = remember {
@@ -126,6 +129,10 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         MapUi.markerRotation.value =
             if (following && (com.driveos.data.Prefs.settings.value.headingUp || NavRepo.nav.value != null)) 0f
             else lastBearing[0] - cam.bearing.toFloat()
+        CarFeaturesRepo.parked.value?.let { parked ->
+            val pp = m.projection.toScreenLocation(LatLng(parked.lat, parked.lon))
+            parkedPx = Offset(pp.x, pp.y)
+        }
     }
 
     LaunchedEffect(mapView) {
@@ -274,6 +281,9 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                     .size(box)
                     .rotate(rot),
             )
+        }
+        parkedPx?.let { parked ->
+            Icon(Ic.pin, "Parked car", tint = LocalAccent.current, modifier = Modifier.offset { IntOffset(parked.x.roundToInt() - 16, parked.y.roundToInt() - 32) }.size(32.dp))
         }
     }
 }
