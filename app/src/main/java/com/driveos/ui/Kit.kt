@@ -142,6 +142,7 @@ object Ic {
     val minus = line("minus", "M5 12h14")
     val sound = line("sound", "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6")
     val muted = line("muted", "M4 9v6h4l5 4V5L8 9zM17 10l4 4M21 10l-4 4")
+    val fuel = line("fuel", "M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 11h10M14 8h3l2 2v7a1.5 1.5 0 0 0 3 0V9l-3-3")
     val mic = line("mic", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5 11a7 7 0 0 0 14 0M12 18v3")
     val pin = line("pin", "M9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z")
     val wifi = line("wifi", "M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h0.01")

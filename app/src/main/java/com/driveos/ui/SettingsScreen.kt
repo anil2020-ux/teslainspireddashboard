@@ -294,6 +294,14 @@ private fun VehicleTab(s: AppSettings) {
         val n = v.replace(",", "").toFloatOrNull()
         if (n == null || n < min || n > max) context.toast("Enter a number from ${min.toInt()} to ${max.toInt()}") else use(n)
     }
+    var editingGas by remember { mutableStateOf(false) }
+    if (editingGas) FuelEditor(s) { editingGas = false }
+    val known = s.fillTotal >= 0f
+    SettingRow(
+        "Gas in the tank",
+        if (known) "%.1f gal left, about %s".format(VehicleMath.gallonsLeft(s, sum.totalMiles), Fmt.dist(VehicleMath.rangeMiles(s, sum.totalMiles), s, 0))
+        else "Not set yet. Set it after your next fill-up",
+    ) { Btn("Edit gas", Modifier.width(140.dp), LocalAccent.current, C.onAccent) { editingGas = true } }
     Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Field("Vehicle", s.vehicleName) { v -> Prefs.update { it.copy(vehicleName = v) } }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {

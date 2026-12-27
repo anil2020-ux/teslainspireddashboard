@@ -158,17 +158,12 @@ private fun Home(s: AppSettings) {
                     ArrivalCard(n, s, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp).width(396.dp))
                     SpeedCluster(s, Modifier.align(Alignment.TopEnd).padding(end = rightEdge, top = 64.dp)) { askLimit = true }
                 } else {
-                    Column(
-                        Modifier.padding(start = 16.dp, top = 64.dp).width(276.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DriveCard(s, clean) { askLimit = true }
-                        if (s.showRange || s.showMpg) GasCard(s, clean)
-                    }
+                    DriveCard(s, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp).width(304.dp)) { askLimit = true }
                 }
                 if (choosing == null) {
                     val offer = quicker
-                    val above = Modifier.align(Alignment.BottomStart).padding(bottom = if (n != null) 232.dp else 96.dp)
+                    // Above the arrival card while navigating, top left otherwise
+                    val above = if (n != null) Modifier.align(Alignment.BottomStart).padding(bottom = 232.dp) else Modifier.align(Alignment.TopStart).padding(top = 64.dp)
                     if (offer != null && n != null) FasterCard(offer, above.padding(start = 16.dp).width(396.dp))
                     else GasSuggestion(s, above)
                     MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
@@ -372,54 +367,60 @@ private fun StatusItem(icon: ImageVector, text: String, ok: Boolean, onClick: ()
     }
 }
 
+/** Speed, limit and gas in one card. */
 @Composable
-private fun DriveCard(s: AppSettings, clean: Boolean, onSetLimit: () -> Unit) {
+private fun DriveCard(s: AppSettings, modifier: Modifier, onSetLimit: () -> Unit) {
     val fix by DriveState.fix.collectAsStateWithLifecycle()
     val limit by DriveState.speedLimitMph.collectAsStateWithLifecycle()
     val road by DriveState.roadName.collectAsStateWithLifecycle()
     val over by DriveState.overLimit.collectAsStateWithLifecycle()
     val f = fix
     val speedColor by animateColorAsState(if (over) C.red else C.text, tween(300), label = "speed")
+    val edge by animateColorAsState(if (over) C.red.copy(alpha = 0.7f) else Color.Transparent, tween(300), label = "edge")
 
     Column(
-        Modifier.fillMaxWidth().card().clickable { MapUi.peek.value++ }.padding(horizontal = 22.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.card().border(2.dp, edge, RoundedCornerShape(28.dp)).clickable { MapUi.peek.value++ }.padding(horizontal = 24.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (f == null) T("Waiting for GPS", 13, C.dim)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 Text(
                     if (f == null) "--" else Fmt.speed(f.mph, s),
                     color = speedColor,
-                    fontSize = 80.sp, lineHeight = 80.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-4).sp,
+                    fontSize = 84.sp, lineHeight = 84.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-3).sp,
                     style = BaseText,
                 )
-                T(Fmt.speedUnit(s), 14, C.dim, FontWeight.Medium)
+                T(if (f == null) "Waiting for GPS" else Fmt.speedUnit(s), 15, C.dim, FontWeight.Medium)
             }
             if (s.showSign) LimitSign(limit, over, s, onSetLimit)
         }
-        val lim = limit
-        if (over && lim != null && f != null) {
-            T(
-                "Over the limit by ${Fmt.speed(f.mph - lim, s)} ${Fmt.speedUnit(s)}", 14, Color(0xFFFFB3AC), FontWeight.SemiBold,
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF4A1714)).padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-        }
-        road?.let { T(it, 15, C.text, FontWeight.Medium, maxLines = 1) }
-        AnimatedVisibility(!clean) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InfoRow("Heading", if (f != null && f.hasBearing) WeatherRepo.compass(f.bearing) else "--")
-                InfoRow("GPS accuracy", if (f == null) "Searching" else "±${f.accuracy.roundToInt()} m")
-            }
+        road?.let { T(it, 15, C.dim, FontWeight.Medium, maxLines = 1) }
+        if (s.showRange || s.showMpg) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF)))
+            GasLine(s)
         }
     }
 }
 
+/** Gas at a glance. Changing it is in Settings > Vehicle. */
 @Composable
-private fun InfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        T(label, 14, C.dim)
-        T(value, 14, modifier = Modifier.weight(1f), align = TextAlign.End, maxLines = 1)
+private fun GasLine(s: AppSettings) {
+    val summary by TripsRepo.summary.collectAsStateWithLifecycle()
+    val total = summary.totalMiles
+    val known = s.fillTotal >= 0f
+    val range = VehicleMath.rangeMiles(s, total)
+    val low = known && s.lowFuelAlert && range < 40
+    val part = if (s.tankGal > 0f) (VehicleMath.gallonsLeft(s, total) / s.tankGal).toFloat().coerceIn(0f, 1f) else 0f
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Glyph(Ic.fuel, 20.dp, if (low) C.amber else C.dim)
+        if (s.showRange) {
+            T(if (known) Fmt.dist(range, s, 0) else "--", 18, if (low) C.amber else C.text, FontWeight.SemiBold)
+            Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(Color(0x24FFFFFF))) {
+                if (known) Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).background(if (low) C.amber else LocalAccent.current))
+            }
+        } else Spacer(Modifier.weight(1f))
+        if (s.showMpg) T("%.0f mpg".format(s.mpg), 14, C.dim, FontWeight.Medium)
     }
 }
 
@@ -439,45 +440,6 @@ private fun LimitSign(limit: Int?, over: Boolean, s: AppSettings, onClick: () ->
     ) {
         T("SPEED\nLIMIT", 11, ink, FontWeight.Bold, align = TextAlign.Center)
         T(limit?.let { Fmt.speed(it.toFloat(), s) } ?: "--", 28, ink, FontWeight.Bold)
-    }
-}
-
-/** Miles left and gas mileage. Each part has its own switch in Settings > Vehicle. */
-@Composable
-private fun GasCard(s: AppSettings, clean: Boolean) {
-    val summary by TripsRepo.summary.collectAsStateWithLifecycle()
-    val total = summary.totalMiles
-    val known = s.fillTotal >= 0f
-    val range = VehicleMath.rangeMiles(s, total)
-    val gal = VehicleMath.gallonsLeft(s, total)
-    val low = known && s.showRange && s.lowFuelAlert && range < 40
-    var editing by remember { mutableStateOf(false) }
-    if (editing) FuelEditor(s) { editing = false }
-    if (clean && !low) return   // out of the way while driving, unless gas is running out
-    Column(
-        Modifier.fillMaxWidth().card().tap("Edit fuel") { editing = true }.padding(horizontal = 22.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            if (s.showRange) Column(Modifier.weight(1f)) {
-                T(if (low) "Low fuel" else "Miles left", 13, if (low) C.amber else C.dim)
-                T(if (known) "~" + Fmt.dist(range, s, 0) else "--", 28, if (low) C.amber else C.text, FontWeight.SemiBold)
-            }
-            if (s.showMpg) Column(horizontalAlignment = if (s.showRange) Alignment.End else Alignment.Start) {
-                T("Gas mileage", 13, C.dim)
-                T("%.0f mpg".format(s.mpg), if (s.showRange) 18 else 28, weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 3.dp))
-            }
-        }
-        if (s.showRange) {
-            if (known) {
-                val part = if (s.tankGal > 0f) (gal / s.tankGal).toFloat().coerceIn(0f, 1f) else 0f
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0x24FFFFFF))) {
-                    Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).background(if (low) C.amber else LocalAccent.current))
-                }
-            }
-            Btn(if (known) "%.2f gal left · Edit".format(gal) else "Set gallons left",
-                Modifier.fillMaxWidth(), height = 48.dp) { editing = true }
-        }
     }
 }
 
