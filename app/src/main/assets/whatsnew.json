@@ -1,5 +1,13 @@
 [
   {
+    "code": 11,
+    "name": "0.9.1",
+    "features": [
+      "Speed, speed limit and gas are now one clean card at the bottom left",
+      "Change the gas amount in Settings > Vehicle"
+    ]
+  },
+  {
     "code": 10,
     "name": "0.9.0",
     "features": [

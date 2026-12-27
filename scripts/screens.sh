@@ -19,8 +19,10 @@ dt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int($H-($2)*k)
 rt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int($W-($1)*k), int(($2)*k))"); }        # x from right, y from top
 lt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int(($2)*k))"); }
 lt 520 330; shot tapped
-lt 136 300; sleep 8; shot fuel
-adb shell input keyevent 4; sleep 3
+dt 652 40; lt 132 361; shot vehicle
+rt 114 170; shot fuel
+lt 870 355; lt 783 487; shot gas-saved
+dt 202 40; sleep 3; shot gas-card
 dt 58 40; shot search
 rt 260 188; adb shell input text "zilk"; sleep 4; shot suggestions
 rt 226 175; sleep 12; shot choose
