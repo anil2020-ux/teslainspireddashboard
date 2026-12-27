@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
@@ -26,7 +27,11 @@ data class NowPlaying(
     val speed: Float,
     val playing: Boolean,
     val appPackage: String?,
+    val sourceName: String?,
+    val queue: List<QueueTrack>,
 )
+
+data class QueueTrack(val id: Long, val title: String, val subtitle: String?)
 
 /** Follows whatever music app is playing (Bluetooth from the phone, Spotify, radio app...). */
 object MediaRepo {
@@ -34,16 +39,19 @@ object MediaRepo {
     val hasAccess = MutableStateFlow(false)
 
     private var controller: MediaController? = null
+    private var controllerContext: Context? = null
     private var listener: MediaSessionManager.OnActiveSessionsChangedListener? = null
     private val main = Handler(Looper.getMainLooper())
 
     private val callback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = publish()
         override fun onPlaybackStateChanged(state: PlaybackState?) = publish()
+        override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) = publish()
         override fun onSessionDestroyed() { controller = null; publish() }
     }
 
     fun start(context: Context) {
+        controllerContext = context.applicationContext
         val ok = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
         hasAccess.value = ok
         if (!ok) return
@@ -76,6 +84,12 @@ object MediaRepo {
         if (c == null) { nowPlaying.value = null; return }
         val m = c.metadata
         val st = c.playbackState
+        val source = try {
+            val ctx = controllerContext
+            if (ctx == null) null else ctx.packageManager.getApplicationLabel(
+                ctx.packageManager.getApplicationInfo(c.packageName, 0),
+            ).toString()
+        } catch (_: Exception) { null }
         nowPlaying.value = NowPlaying(
             title = m?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
             artist = m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
@@ -88,6 +102,14 @@ object MediaRepo {
             speed = st?.playbackSpeed ?: 1f,
             playing = st?.state == PlaybackState.STATE_PLAYING,
             appPackage = c.packageName,
+            sourceName = source,
+            queue = c.queue.orEmpty().map { item ->
+                QueueTrack(
+                    id = item.queueId,
+                    title = item.description.title?.toString() ?: "Untitled",
+                    subtitle = item.description.subtitle?.toString() ?: item.description.description?.toString(),
+                )
+            },
         )
     }
 
@@ -99,4 +121,5 @@ object MediaRepo {
     fun seekTo(ms: Long) { controller?.transportControls?.seekTo(ms) }
     fun next() { controller?.transportControls?.skipToNext() }
     fun previous() { controller?.transportControls?.skipToPrevious() }
+    fun playQueueItem(id: Long) { controller?.transportControls?.skipToQueueItem(id) }
 }
