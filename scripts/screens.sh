@@ -25,7 +25,8 @@ dt 730 40; lt 132 469; shot about
 # Updater: install an old test build that looks for updates on this machine, and update it for real
 pkill -f "emu geo fix" || true; kill %1 2>/dev/null || true; wait 2>/dev/null
 mkdir -p serve && cp app/build/outputs/apk/debug/app-debug.apk serve/DriveOS.apk && cp app/src/main/assets/whatsnew.json serve/
-(cd serve && python3 -m http.server 8000 >/dev/null 2>&1) &
+python3 -m http.server 8000 --directory serve >/dev/null 2>&1 </dev/null &
+SERVER=$!
 adb uninstall com.driveos; adb install -g old.apk; adb shell appops set com.driveos REQUEST_INSTALL_PACKAGES allow
 for i in 1 2 3; do adb emu geo fix -97.7431 30.2672 150 9 0 >/dev/null; sleep 1; done
 adb shell dumpsys package com.driveos | grep versionName > shots/versions.txt
@@ -41,6 +42,7 @@ m=re.search(r'text=\"(?:UPDATE|Update|INSTALL|Install)\"[^>]*bounds=\"\[(\d+),(\
 echo "android button at $X $Y" >> shots/versions.txt
 adb shell input tap $X $Y; sleep 20
 adb shell dumpsys package com.driveos | grep versionName >> shots/versions.txt
+kill $SERVER
 adb logcat -d -t 400 AndroidRuntime:E Mbgl:I System.err:W '*:S' > shots/log.txt
 adb shell pidof com.driveos >> shots/log.txt || echo "APP NOT RUNNING" >> shots/log.txt
 true
