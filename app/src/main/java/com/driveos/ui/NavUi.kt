@@ -1,5 +1,7 @@
 package com.driveos.ui
 
+import com.driveos.service.Lane
+import androidx.compose.foundation.layout.height
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
@@ -89,6 +91,8 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
                     T(if (n.arrived) "Here" else NavRepo.distanceText(n.toNextM, s), 56, weight = FontWeight.Bold, maxLines = 1)
                 }
                 T(if (n.arrived) "You've arrived at ${n.dest.name}" else step.text, 28, weight = FontWeight.SemiBold, maxLines = 2)
+                // Which lane to be in, from about a mile before the turn
+                if (!n.arrived && step.lanes.size > 1 && n.toNextM < 1600) LaneRow(step.lanes)
             }
         }
         val then = steps?.getOrNull(n.stepIndex + 1)
@@ -101,6 +105,23 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
             // The same words twice in a row read like a mistake, so say how far on it is
             val same = then.text == step.text
             T(if (same) "again in ${NavRepo.distanceText(then.at - step.at, s)}" else then.text, 19, modifier = Modifier.weight(1f), maxLines = 1)
+        }
+    }
+}
+
+/** The lanes left to right. Yours are lit. */
+@Composable
+private fun LaneRow(lanes: List<Lane>) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        lanes.forEach { lane ->
+            Box(
+                Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (lane.follow != null) Color(0x40FFFFFF) else Color(0x14FFFFFF)),
+                contentAlignment = Alignment.Center,
+            ) {
+                lane.arrows.filter { it != lane.follow }.forEach { Glyph(turnIcon(it), 34.dp, Color(0x59FFFFFF)) }
+                lane.follow?.let { Glyph(turnIcon(it), 34.dp, Color.White) }
+            }
         }
     }
 }

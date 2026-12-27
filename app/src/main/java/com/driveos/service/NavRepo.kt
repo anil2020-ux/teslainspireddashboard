@@ -24,7 +24,10 @@ data class Place(val name: String, val detail: String, val lat: Double, val lon:
 
 enum class Turn { STRAIGHT, LEFT, RIGHT, SLIGHT_LEFT, SLIGHT_RIGHT, UTURN, ROUNDABOUT, ARRIVE }
 
-data class NavStep(val text: String, val turn: Turn, val at: Double)
+/** One lane before a turn: the ways it can go, and [follow], the one to take if this lane is yours. */
+data class Lane(val arrows: List<Turn>, val follow: Turn?)
+
+data class NavStep(val text: String, val turn: Turn, val at: Double, val lanes: List<Lane> = emptyList())
 
 /** [lats]/[lons] is the line on the map, [along] the meters from the start at each point. */
 /** [tolls] are the stretches that cost money, in meters from the start. */
@@ -342,7 +345,7 @@ object NavRepo {
     private fun routes(f: Fix, d: Place, allowTolls: Boolean): List<Route> {
         val key = Prefs.settings.value.tomtomKey.trim()
         if (key.isNotEmpty()) try {
-            val main = fetchTomTom(f, d, key, avoidTolls = !allowTolls, alternatives = 2)
+            val main = withOsmLanes(fetchTomTom(f, d, key, avoidTolls = !allowTolls, alternatives = 2), f, d)
             // Also see what the toll road would save, so it can be offered
             val withTolls = if (allowTolls) emptyList() else runCatching { fetchTomTom(f, d, key, false, 0) }.getOrDefault(emptyList())
             tomtomStatus.value = "TomTom live traffic is on"
@@ -360,13 +363,21 @@ object NavRepo {
         return main + free
     }
 
+    // Off once a key has been refused lanes
+    @Volatile private var tomTomLanes = true
+
     private fun fetchTomTom(f: Fix, d: Place, key: String, avoidTolls: Boolean, alternatives: Int): List<Route> {
         val heading = if (f.hasBearing && f.speedMps > 3) "&vehicleHeading=${f.bearing.roundToInt() % 360}" else ""
         val extra = "&sectionType=toll&maxAlternatives=$alternatives" + if (avoidTolls) "&avoid=tollRoads" else ""
-        val found = JSONObject(get(
-            "https://api.tomtom.com/routing/1/calculateRoute/${f.lat},${f.lon}:${d.lat},${d.lon}/json" +
-                "?key=${URLEncoder.encode(key, "UTF-8")}&traffic=true&travelMode=car&routeType=fastest&instructionsType=text&language=en-US$heading$extra",
-        )).getJSONArray("routes")
+        val url = "https://api.tomtom.com/routing/1/calculateRoute/${f.lat},${f.lon}:${d.lat},${d.lon}/json" +
+            "?key=${URLEncoder.encode(key, "UTF-8")}&traffic=true&travelMode=car&routeType=fastest&instructionsType=text&language=en-US$heading$extra"
+        val body = if (!tomTomLanes) get(url) else try {
+            get("$url&sectionType=lanes")
+        } catch (e: IllegalStateException) {
+            if (e.message != "HTTP 400" && e.message != "HTTP 403") throw e
+            get(url).also { tomTomLanes = false }
+        }
+        val found = JSONObject(body).getJSONArray("routes")
         return (0 until found.length()).map { tomTomRoute(found.getJSONObject(it), d) }
     }
 
@@ -404,7 +415,55 @@ object NavRepo {
             .filter { it.optString("sectionType").startsWith("TOLL") }
             .map { along[it.optInt("startPointIndex").coerceIn(0, along.lastIndex)]..along[it.optInt("endPointIndex").coerceIn(0, along.lastIndex)] }
             .sortedBy { it.start }
-        return Route(lat.toDoubleArray(), lon.toDoubleArray(), along, steps, sum.getDouble("travelTimeInSeconds"), true, sum.optInt("trafficDelayInSeconds", 0), tolls)
+        val withLanes = steps.toMutableList()
+        (0 until sections.length()).map { sections.getJSONObject(it) }.filter { it.optString("sectionType") == "LANES" }.forEach { sec ->
+            val from = along[sec.optInt("startPointIndex").coerceIn(0, along.lastIndex)]
+            val to = along[sec.optInt("endPointIndex").coerceIn(0, along.lastIndex)]
+            val i = withLanes.indexOfFirst { it.at >= from - 10 && it.at <= to + 80 }
+            val a = sec.optJSONArray("lanes")
+            if (i >= 0 && a != null) withLanes[i] = withLanes[i].copy(lanes = (0 until a.length()).map { n ->
+                val lane = a.getJSONObject(n)
+                val dirs = lane.optJSONArray("directions") ?: JSONArray()
+                Lane((0 until dirs.length()).map { arrow(dirs.getString(it)) }, lane.optString("follow").takeIf { it.isNotBlank() }?.let(::arrow))
+            })
+        }
+        return Route(lat.toDoubleArray(), lon.toDoubleArray(), along, withLanes, sum.getDouble("travelTimeInSeconds"), true, sum.optInt("trafficDelayInSeconds", 0), tolls)
+    }
+
+    /** "SLIGHT_RIGHT" (TomTom) or "slight right" (OSRM). */
+    private fun arrow(name: String): Turn = when (name.lowercase().replace('_', ' ')) {
+        "left", "sharp left" -> Turn.LEFT
+        "right", "sharp right" -> Turn.RIGHT
+        "slight left", "merge to left" -> Turn.SLIGHT_LEFT
+        "slight right", "merge to right" -> Turn.SLIGHT_RIGHT
+        "uturn", "left u turn", "right u turn" -> Turn.UTURN
+        else -> Turn.STRAIGHT
+    }
+
+    /** Where TomTom gave no lanes, borrow them from the free map at the same turns. */
+    private fun withOsmLanes(routes: List<Route>, f: Fix, d: Place): List<Route> {
+        if (routes.isEmpty() || routes.all { r -> r.steps.any { it.lanes.isNotEmpty() } }) return routes
+        val osm = runCatching { fetch(f, d, avoidTolls = false, timeoutMs = 4_000) }.getOrDefault(emptyList())
+        val known = osm.flatMap { o -> o.steps.filter { it.lanes.isNotEmpty() }.map { point(o, it.at) to it } }
+        if (known.isEmpty()) return routes
+        return routes.map { r ->
+            val steps = r.steps.map { s ->
+                if (s.lanes.isNotEmpty()) s else {
+                    val (lat, lon) = point(r, s.at)
+                    val match = known.firstOrNull { (p, o) ->
+                        o.turn == s.turn && kotlin.math.abs(p.first - lat) * 110_540.0 < 50 &&
+                            kotlin.math.abs(p.second - lon) * 111_320.0 * cos(Math.toRadians(lat)) < 50
+                    }
+                    if (match == null) s else s.copy(lanes = match.second.lanes)
+                }
+            }
+            Route(r.lats, r.lons, r.along, steps, r.seconds, r.live, r.delaySec, r.tolls)
+        }
+    }
+
+    private fun point(r: Route, at: Double): Pair<Double, Double> {
+        val i = r.along.indexOfFirst { it >= at - 1 }.let { if (it < 0) r.along.lastIndex else it }
+        return r.lats[i] to r.lons[i]
     }
 
     /** Meters from the start at each point. */
@@ -418,10 +477,10 @@ object NavRepo {
         return along
     }
 
-    private fun fetch(f: Fix, d: Place, avoidTolls: Boolean): List<Route> {
+    private fun fetch(f: Fix, d: Place, avoidTolls: Boolean, timeoutMs: Int = 15_000): List<Route> {
         val heading = if (f.hasBearing && f.speedMps > 3) "&bearings=${f.bearing.roundToInt() % 360},60;" else ""
         val base = "https://routing.openstreetmap.de/routed-car/route/v1/driving/${f.lon},${f.lat};${d.lon},${d.lat}?overview=full&geometries=geojson&steps=true&alternatives=" + if (avoidTolls) "false&exclude=toll" else "3"
-        val j = JSONObject(try { get(base + heading) } catch (e: Exception) { if (heading.isEmpty()) throw e else get(base) })
+        val j = JSONObject(try { get(base + heading, timeoutMs) } catch (e: Exception) { if (heading.isEmpty()) throw e else get(base, timeoutMs) })
         val found = j.getJSONArray("routes")
         return (0 until found.length()).map { osrmRoute(found.getJSONObject(it), d) }
     }
@@ -449,7 +508,7 @@ object NavRepo {
             for (i in 0 until a.length()) {
                 val s = a.getJSONObject(i)
                 val m = s.getJSONObject("maneuver")
-                if (m.getString("type") != "depart") steps += step(s, m, at * scale, d)
+                if (m.getString("type") != "depart") steps += step(s, m, at * scale, d).let { st -> st.copy(lanes = osrmLanes(s, st.turn)) }
                 val cross = s.optJSONArray("intersections")
                 if (cross != null && (0 until cross.length()).any { c -> cross.getJSONObject(c).optJSONArray("classes")?.let { cl -> (0 until cl.length()).any { cl.getString(it) == "toll" } } == true }) {
                     tolls += at * scale..(at + s.getDouble("distance")) * scale
@@ -459,6 +518,17 @@ object NavRepo {
         }
         if (steps.isEmpty()) steps += NavStep("Arrive at ${d.name}", Turn.ARRIVE, along.last())
         return Route(lat, lon, along, steps, o.getDouble("duration"), tolls = tolls)
+    }
+
+    private fun osrmLanes(s: JSONObject, turn: Turn): List<Lane> {
+        val a = s.optJSONArray("intersections")?.optJSONObject(0)?.optJSONArray("lanes") ?: return emptyList()
+        return (0 until a.length()).map { n ->
+            val lane = a.getJSONObject(n)
+            val ind = lane.optJSONArray("indications") ?: JSONArray()
+            val arrows = (0 until ind.length()).map { arrow(ind.getString(it)) }.ifEmpty { listOf(Turn.STRAIGHT) }
+            val follow = if (!lane.optBoolean("valid")) null else arrows.firstOrNull { it == turn } ?: arrows.first()
+            Lane(arrows, follow)
+        }
     }
 
     private fun step(s: JSONObject, m: JSONObject, at: Double, d: Place): NavStep {
@@ -492,9 +562,9 @@ object NavRepo {
         }
     }
 
-    private fun get(url: String): String {
+    private fun get(url: String, timeoutMs: Int = 15_000): String {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12_000; readTimeout = 15_000
+            connectTimeout = minOf(12_000, timeoutMs); readTimeout = timeoutMs
             setRequestProperty("User-Agent", "DriveOS/0.2 (personal car head unit)")
         }
         try {
