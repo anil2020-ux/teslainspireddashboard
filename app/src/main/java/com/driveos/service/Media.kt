@@ -10,11 +10,13 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
-import androidx.core.app.NotificationManagerCompat
+import android.provider.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Exists only so Android lets DriveOS see and control music players (notification access). */
-class MediaListener : NotificationListenerService()
+class MediaListener : NotificationListenerService() {
+    override fun onListenerConnected() { MediaRepo.start(applicationContext) }
+}
 
 data class NowPlaying(
     val title: String?,
@@ -43,8 +45,15 @@ object MediaRepo {
         override fun onSessionDestroyed() { controller = null; publish() }
     }
 
+    /** Reads the setting fresh each time. The helper library's copy can be out of date right after you allow it. */
+    fun allowed(context: Context): Boolean {
+        val raw = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
+        return raw.split(':').any { ComponentName.unflattenFromString(it)?.packageName == context.packageName }
+    }
+
+    /** Safe to call again and again. Called until Android really hands over the music sessions. */
     fun start(context: Context) {
-        val ok = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+        val ok = allowed(context)
         hasAccess.value = ok
         if (!ok) return
         val msm = context.getSystemService(MediaSessionManager::class.java) ?: return
@@ -57,7 +66,8 @@ object MediaRepo {
             }
             pick(msm.getActiveSessions(cn))
         } catch (_: SecurityException) {
-            hasAccess.value = false
+            // Allowed, but Android hasn't connected us yet. Ask it to, and the next call will work.
+            try { NotificationListenerService.requestRebind(cn) } catch (_: Exception) {}
         }
     }
 

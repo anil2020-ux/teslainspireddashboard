@@ -1,5 +1,7 @@
 package com.driveos.service
 
+import android.media.SoundPool
+import com.driveos.R
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -25,6 +27,9 @@ class SpeedAlertManager(context: Context) {
     private val duckFocus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
         .setAudioAttributes(attrs).build()
 
+    private val sounds = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attrs).build()
+    private val ding = sounds.load(context, R.raw.ding, 1)
+    private val chime = sounds.load(context, R.raw.chime, 1)
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var overSince = 0L
@@ -79,20 +84,24 @@ class SpeedAlertManager(context: Context) {
             val p = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, s.warnVolume / 100f) }
             tts?.speak("Speed limit $limit", TextToSpeech.QUEUE_FLUSH, p, "speed_alert")
         } else {
-            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, s.warnVolume.coerceIn(0, 100))
-            val type = if (s.sound == "Chime") ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP2
-            tone.startTone(type, 450)
-            main.postDelayed({
-                tone.release()
-                if (s.duck) audio.abandonAudioFocusRequest(duckFocus)
-            }, 700)
+            val v = s.warnVolume / 100f
+            sounds.play(if (s.sound == "Chime") chime else ding, v, v, 1, 0, 1f)
+            main.postDelayed({ if (s.duck) audio.abandonAudioFocusRequest(duckFocus) }, 1300)
         }
     }
 
     /** Settings > Speed alerts > Play */
     fun test(s: AppSettings) = play(45, s)
 
+    /** Turn-by-turn voice. */
+    fun say(text: String) {
+        if (!ttsReady) return
+        audio.requestAudioFocus(duckFocus)
+        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "nav")
+    }
+
     fun release() {
+        sounds.release()
         tts?.shutdown()
         tts = null
         audio.abandonAudioFocusRequest(duckFocus)

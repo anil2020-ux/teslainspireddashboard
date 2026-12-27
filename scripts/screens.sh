@@ -18,18 +18,15 @@ read W H < <(python3 -c "import struct;d=open('shots/music.png','rb').read(24);p
 dt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int($H-($2)*k))"); }        # x from left, y from bottom
 rt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int($W-($1)*k), int(($2)*k))"); }        # x from right, y from top
 lt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int(($2)*k))"); }
-dt 58 40; shot trips
-dt 142 40; shot map
-dt 226 40; rt 226 190; rt 334 190; rt 118 284; shot phone
-dt 394 40; shot projection
-dt 478 40; shot bluetooth
-dt 562 40; shot apps
-lt 200 28; shot weather
-dt 646 40; shot settings-alerts
-lt 132 199; shot settings-map
+dt 58 40; rt 260 145; adb shell input text "Zilker"; adb shell input keyevent 66; sleep 6; shot search
+adb shell input keyevent 111; sleep 1; rt 226 205; sleep 12; shot route
+dt 142 40; shot trips
+dt 310 40; shot phone
+dt 394 40; shot music2
+dt 562 40; shot bluetooth
+rt 130 110; sleep 6; shot wifi
+dt 730 40; shot settings-alerts
 lt 132 253; shot settings-display
-lt 132 307; shot settings-vehicle
-lt 132 361; shot settings-compat
-adb logcat -d -t 400 AndroidRuntime:E Mbgl:W '*:S' > shots/log.txt
+adb logcat -d -t 400 AndroidRuntime:E Mbgl:W System.err:W '*:S' > shots/log.txt
 adb shell pidof com.driveos >> shots/log.txt || echo "APP NOT RUNNING" >> shots/log.txt
 true

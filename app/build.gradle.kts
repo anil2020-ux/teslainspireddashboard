@@ -11,9 +11,10 @@ android {
     defaultConfig {
         applicationId = "com.driveos"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // Android 9 on purpose: newer targets lose the right to switch and join Wi-Fi inside the app
+        targetSdk = 28
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     // Same key on every build, so a new APK installs over the old one and keeps the trip log
@@ -61,5 +62,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // Map rendering (open source, no API key)
-    implementation("org.maplibre.gl:android-sdk:11.5.2")
+    implementation("org.maplibre.gl:android-sdk-opengl:12.3.1")
 }

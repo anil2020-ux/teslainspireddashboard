@@ -1,5 +1,8 @@
 package com.driveos.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import com.driveos.service.NavRepo
+import com.driveos.service.PhoneRepo
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -17,9 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Brush
 import android.content.Context
-import android.content.Intent
 import android.media.AudioManager
-import android.net.Uri
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -76,12 +77,13 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 enum class Screen(val label: String, val icon: ImageVector) {
+    SEARCH("Navigate", Ic.search),
     TRIPS("Trips", Ic.trips),
     MAP("Map only", Ic.map),
     PHONE("Phone", Ic.phone),
     MUSIC("Music", Ic.music),
     PROJECTION("Android Auto and CarPlay", Ic.projection),
-    BLUETOOTH("Bluetooth", Ic.bluetooth),
+    CONNECT("Bluetooth and Wi-Fi", Ic.bluetooth),
     APPS("Apps", Ic.apps),
     SETTINGS("Settings", Ic.settings),
     WEATHER("Weather", Ic.sun),
@@ -120,7 +122,7 @@ private fun Home(s: AppSettings) {
     Box(Modifier.fillMaxSize()) {
         MapLayer(s, panelOpen = screen != Screen.MAP)
 
-        TopBar(s, Modifier.align(Alignment.TopStart)) { screen = Screen.WEATHER }
+        TopBar(s, Modifier.align(Alignment.TopStart)) { screen = it }
 
         AnimatedVisibility(screen != Screen.SETTINGS, enter = fadeIn(tween(220)), exit = fadeOut(tween(160))) {
             Box(Modifier.fillMaxSize()) {
@@ -179,7 +181,8 @@ private fun Home(s: AppSettings) {
                                 Screen.TRIPS -> TripsPanel(s)
                                 Screen.PHONE -> PhonePanel()
                                 Screen.PROJECTION -> ProjectionPanel(s)
-                                Screen.BLUETOOTH -> BluetoothPanel()
+                                Screen.CONNECT -> ConnectPanel()
+                                Screen.SEARCH -> NavPanel(s) { screen = Screen.MAP }
                                 Screen.APPS -> AppsPanel()
                                 else -> WeatherPanel(s)
                             }
@@ -201,12 +204,21 @@ private fun Home(s: AppSettings) {
 
         Dock(screen, Modifier.align(Alignment.BottomStart)) { screen = it }
 
+        val nav by NavRepo.nav.collectAsStateWithLifecycle()
+        nav?.let { n ->
+            if (screen != Screen.SETTINGS) NavCard(n, s, Modifier.padding(start = 308.dp, top = 64.dp).width(520.dp))
+        }
+        val call by PhoneRepo.call.collectAsStateWithLifecycle()
+        call?.let { CallCard(it, Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 64.dp, bottom = 94.dp).width(420.dp).fillMaxHeight()) }
+        val dial by PhoneRepo.dialRequest.collectAsStateWithLifecycle()
+        LaunchedEffect(dial) { if (dial != null) screen = Screen.PHONE }
+
         if (askLimit) LimitPicker(s) { askLimit = false }
     }
 }
 
 @Composable
-private fun TopBar(s: AppSettings, modifier: Modifier, onWeather: () -> Unit) {
+private fun TopBar(s: AppSettings, modifier: Modifier, onOpen: (Screen) -> Unit) {
     val context = LocalContext.current
     val weather by DriveState.weather.collectAsStateWithLifecycle()
     val sats by DriveState.satellites.collectAsStateWithLifecycle()
@@ -235,7 +247,7 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onWeather: () -> Unit) {
         Row(
             Modifier
                 .height(44.dp)
-                .tap(onClick = onWeather)
+                .tap(onClick = { onOpen(Screen.WEATHER) })
                 .clip(CircleShape)
                 .background(C.button)
                 .padding(horizontal = 12.dp),
@@ -252,17 +264,17 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onWeather: () -> Unit) {
         Spacer(Modifier.weight(1f))
         if (s.statusIcons) {
             val (online, phone) = status
-            StatusItem(Ic.bluetooth, phone ?: "No phone", phone != null)
-            StatusItem(Ic.pin, if (gpsOn) "GPS $sats sats" else "GPS off", gpsOn && sats > 0)
-            StatusItem(Ic.wifi, if (online) "Online" else "Offline", online)
+            StatusItem(Ic.bluetooth, phone ?: "No phone", phone != null) { onOpen(Screen.CONNECT) }
+            StatusItem(Ic.pin, if (gpsOn) "GPS $sats sats" else "GPS off", gpsOn && sats > 0) { onOpen(Screen.MAP) }
+            StatusItem(Ic.wifi, if (online) "Online" else "Offline", online) { onOpen(Screen.CONNECT) }
         }
     }
 }
 
 @Composable
-private fun StatusItem(icon: ImageVector, text: String, ok: Boolean) {
+private fun StatusItem(icon: ImageVector, text: String, ok: Boolean, onClick: () -> Unit) {
     val c = if (ok) Color(0xFFE6E9EC) else Color(0xFFBCC4CD)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.height(44.dp).tap(onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Glyph(icon, 18.dp, c)
         T(text, 15, c, maxLines = 1)
     }
@@ -373,7 +385,6 @@ private fun GasCard(s: AppSettings) {
 
 @Composable
 private fun MapButtons(modifier: Modifier) {
-    val context = LocalContext.current
     val muted by DriveState.alertsMuted.collectAsStateWithLifecycle()
     val follow by MapUi.follow.collectAsStateWithLifecycle()
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -383,11 +394,6 @@ private fun MapButtons(modifier: Modifier) {
                 MapUi.follow.value = true
                 Prefs.update { it.copy(mapZoom = (it.mapZoom + step).coerceIn(-4f, 2f)) }
             }
-        }
-        IconBtn(Ic.search, "Search in navigation app", glass = true) {
-            val f = DriveState.fix.value
-            val at = if (f == null) "0,0" else "${f.lat},${f.lon}"
-            context.open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=")), "Install Google Maps or Waze to navigate")
         }
         IconBtn(
             if (muted) Ic.muted else Ic.sound,

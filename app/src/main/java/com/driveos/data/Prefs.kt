@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 data class AppSettings(
     // Display
     val fullScreen: Boolean = true,
+    val brightness: Int = 0,          // 0 = follow the device
+    val voiceNav: Boolean = true,
     val statusIcons: Boolean = true,
     val clock24: Boolean = false,
     val metric: Boolean = false,
@@ -17,7 +19,7 @@ data class AppSettings(
     // Speed alerts
     val speedWarn: Boolean = true,
     val tolerance: Int = 5,
-    val sound: String = "Beep",       // Beep, Chime, Voice
+    val sound: String = "Ding",       // Ding, Chime, Voice
     val repeatSec: Int = 15,          // 0 = once
     val warnVolume: Int = 80,
     val duck: Boolean = true,
@@ -70,6 +72,9 @@ object Prefs {
     fun totalMiles(): Double = sp.getFloat("total_miles", 0f).toDouble()
     fun setTotalMiles(v: Double) { sp.edit().putFloat("total_miles", v.toFloat()).apply() }
 
+    fun recentPlaces(): String = sp.getString("recent_places", "[]") ?: "[]"
+    fun setRecentPlaces(json: String) { sp.edit().putString("recent_places", json).apply() }
+
     // ---- Speed limits the user set by hand, per OpenStreetMap road id ----
     fun limitOverrides(): Map<Long, Int> =
         (sp.getString("limit_overrides", "") ?: "")
@@ -89,13 +94,15 @@ object Prefs {
         val d = AppSettings()
         return AppSettings(
             fullScreen = sp.getBoolean("fullScreen", d.fullScreen),
+            brightness = sp.getInt("brightness", d.brightness),
+            voiceNav = sp.getBoolean("voiceNav", d.voiceNav),
             statusIcons = sp.getBoolean("statusIcons", d.statusIcons),
             clock24 = sp.getBoolean("clock24", d.clock24),
             metric = sp.getBoolean("metric", d.metric),
             accent = sp.getLong("accent", d.accent),
             speedWarn = sp.getBoolean("speedWarn", d.speedWarn),
             tolerance = sp.getInt("tolerance", d.tolerance),
-            sound = sp.getString("sound", d.sound) ?: d.sound,
+            sound = (sp.getString("sound", d.sound) ?: d.sound).let { if (it == "Beep") "Ding" else it },
             repeatSec = sp.getInt("repeatSec", d.repeatSec),
             warnVolume = sp.getInt("warnVolume", d.warnVolume),
             duck = sp.getBoolean("duck", d.duck),
@@ -126,6 +133,8 @@ object Prefs {
     private fun save(s: AppSettings) {
         sp.edit()
             .putBoolean("fullScreen", s.fullScreen)
+            .putInt("brightness", s.brightness)
+            .putBoolean("voiceNav", s.voiceNav)
             .putBoolean("statusIcons", s.statusIcons)
             .putBoolean("clock24", s.clock24)
             .putBoolean("metric", s.metric)

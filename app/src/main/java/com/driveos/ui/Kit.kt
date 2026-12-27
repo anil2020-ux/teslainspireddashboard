@@ -1,5 +1,7 @@
 package com.driveos.ui
 
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -144,6 +146,14 @@ object Ic {
     val sun = line("sun", "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4")
     val cloud = line("cloud", "M7 18h10a4 4 0 0 0 0-8a6 6 0 0 0-11 2a3 3 0 0 0 1 6")
     val rain = line("rain", "M7 15h10a4 4 0 0 0 0-8a6 6 0 0 0-11 2a3 3 0 0 0 1 6M8 18v3M12 18v3M16 18v3")
+    val hangup = line("hangup", "M3 14c5-5 13-5 18 0l-2 3l-4-1.5v-3a10 10 0 0 0-6 0v3L5 17z")
+    val turnRight = line("turnRight", "M6 21V12a4 4 0 0 1 4-4h9M15 4l4 4l-4 4")
+    val turnLeft = line("turnLeft", "M18 21V12a4 4 0 0 0-4-4H5M9 4L5 8l4 4")
+    val slightRight = line("slightRight", "M8 21v-7l9-9M10 5h7v7")
+    val slightLeft = line("slightLeft", "M16 21v-7L7 5M14 5H7v7")
+    val straight = line("straight", "M12 21V4M6 10l6-6l6 6")
+    val uturn = line("uturn", "M18 21V9a5 5 0 0 0-10 0v7M4 12l4 4l4-4")
+    val roundabout = line("roundabout", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0M12 21v-4M17 12h4M19 9l3 3l-3 3")
     val play = solid("play", "M7 4v16l13-8z")
     val pause = solid("pause", "M6 5h4v14H6zM14 5h4v14h-4z")
     val next = solid("next", "M5 4l10 8l-10 8zM17 5h3v14h-3z")
@@ -341,4 +351,37 @@ fun Context.open(intent: Intent, failMessage: String = "This unit doesn't have t
     } catch (_: Exception) {
         toast(failMessage)
     }
+}
+
+/** Rounded tab strip. */
+@Composable
+fun Tabs(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(CircleShape).background(Color(0x14FFFFFF)).padding(4.dp)) {
+        labels.forEachIndexed { i, l ->
+            val bg by animateColorAsState(if (i == selected) Color(0x33FFFFFF) else Color.Transparent, label = "tab")
+            Box(
+                Modifier.weight(1f).height(42.dp).tap(onClick = { onPick(i) }).clip(CircleShape).background(bg),
+                contentAlignment = Alignment.Center,
+            ) { T(l, 15, if (i == selected) C.text else C.dim, FontWeight.Medium) }
+        }
+    }
+}
+
+/** Plain text box that reports every keystroke. */
+@Composable
+fun Input(value: String, hint: String, modifier: Modifier = Modifier, password: Boolean = false, onDone: () -> Unit = {}, onChange: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    BasicTextField(
+        value = value, onValueChange = onChange, singleLine = true, modifier = modifier,
+        textStyle = BaseText.copy(color = C.text, fontSize = 17.sp), cursorBrush = SolidColor(C.text),
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text, imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onDone() }),
+        decorationBox = { inner ->
+            Box(
+                Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(C.button).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) { if (value.isEmpty()) T(hint, 17, C.dim); inner() }
+        },
+    )
 }

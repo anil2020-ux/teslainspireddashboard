@@ -21,7 +21,6 @@ import android.os.Process
 import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.driveos.data.DriveState
@@ -106,7 +105,7 @@ object SystemInfo {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    fun hasMediaAccess(c: Context) = NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.packageName)
+    fun hasMediaAccess(c: Context) = MediaRepo.allowed(c)
 
     fun isDefaultHome(c: Context): Boolean {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -168,7 +167,15 @@ object SystemInfo {
                 when { btAdapter == null -> Support.NO; !hasBtPermission(c) -> Support.ACCESS; else -> Support.OK },
                 if (!hasBtPermission(c)) appSettings else Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
             ),
-            CompatItem("Bluetooth calls", "Calls open in the unit's own phone app", Support.LIMITED),
+            CompatItem(
+                "Calls inside DriveOS",
+                when {
+                    PhoneRepo.isPhoneApp(c) -> "DriveOS is the phone app"
+                    PhoneRepo.setupIntent(c) != null -> "Set it up on the Phone screen"
+                    else -> "This device has no phone service apps can use"
+                },
+                if (PhoneRepo.isPhoneApp(c)) Support.OK else if (PhoneRepo.setupIntent(c) != null) Support.ACCESS else Support.NO,
+            ),
             CompatItem(
                 "Android Auto / CarPlay app",
                 if (proj.isBlank()) "Not found yet, pick it in the Android Auto panel" else proj,

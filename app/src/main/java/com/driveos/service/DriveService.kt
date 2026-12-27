@@ -56,6 +56,7 @@ class DriveService : Service(), LocationListener {
         super.onCreate()
         startAsForeground()
         alerts = SpeedAlertManager(this)
+        NavRepo.speak = { alerts.say(it) }
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         startLocation()
         registerBluetoothWatch()
@@ -76,6 +77,7 @@ class DriveService : Service(), LocationListener {
         try { lm.removeUpdates(this) } catch (_: Exception) {}
         gnssCallback?.let { try { lm.unregisterGnssStatusCallback(it) } catch (_: Exception) {} }
         btReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
+        NavRepo.speak = null
         alerts.release()
         scope.cancel()
         super.onDestroy()
@@ -137,6 +139,7 @@ class DriveService : Service(), LocationListener {
         )
         DriveState.fix.value = fix
         TripTracker.onFix(fix)
+        NavRepo.onFix(fix)
         SpeedLimitRepo.onFix(fix, scope)
         DriveState.overLimit.value = alerts.update(
             mph = fix.mph,

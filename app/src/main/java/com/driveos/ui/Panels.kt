@@ -1,5 +1,8 @@
 package com.driveos.ui
 
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -13,11 +16,8 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateFormat
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,7 +60,6 @@ import com.driveos.data.Prefs
 import com.driveos.data.TripsRepo
 import com.driveos.data.VehicleMath
 import com.driveos.service.AppEntry
-import com.driveos.service.BtDevice
 import com.driveos.service.MediaRepo
 import com.driveos.service.SystemInfo
 import com.driveos.service.WeatherRepo
@@ -95,12 +92,19 @@ fun MusicPanel() {
     val access by MediaRepo.hasAccess.collectAsStateWithLifecycle()
     val n = np
 
+    // Keep checking while this is on screen, so access counts the moment it's given
+    LaunchedEffect(Unit) { while (true) { MediaRepo.start(context.applicationContext); delay(if (MediaRepo.hasAccess.value) 5000 else 1000) } }
+
     if (!access) {
         Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PanelTitle("Music")
             T("To show and control what's playing, turn on notification access for DriveOS. You only do this once.", 15, C.dim)
             Btn("Turn on access", Modifier.fillMaxWidth(), LocalAccent.current, C.onAccent, 56.dp) {
                 context.open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+            T("Switch is grey or won't stay on? Open App info below, tap the three dots, choose Allow restricted settings, then try again.", 14, C.dim)
+            Btn("App info", Modifier.fillMaxWidth()) {
+                context.open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
             }
         }
         return
@@ -189,89 +193,6 @@ private fun ambient(art: Bitmap?): Color {
 }
 
 private fun mmss(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
-
-// ---------------------------------------------------------------- Phone
-
-@Composable
-fun PhonePanel() {
-    val context = LocalContext.current
-    var number by remember { mutableStateOf("") }
-    val keys = listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
-
-    Column(
-        Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
-            T(
-                number.ifEmpty { "Enter a number" }, if (number.isEmpty()) 18 else if (number.length > 12) 26 else 34,
-                if (number.isEmpty()) C.dim else C.text, FontWeight.Medium, maxLines = 1,
-            )
-        }
-        keys.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                row.forEach { (k, sub) ->
-                    Column(
-                        Modifier.size(80.dp).tap(k) { if (number.length < 18) number += k }.clip(CircleShape).background(C.button),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        T(k, 28, weight = FontWeight.Medium)
-                        if (sub.isNotEmpty()) T(sub, 11, C.dim)
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.size(80.dp))
-            IconBtn(Ic.phone, "Call", size = 80.dp, iconSize = 32.dp, background = Color(0xFF34C77B), tint = Color(0xFF04220F), corner = 40.dp) {
-                if (number.isEmpty()) context.toast("Enter a number first")
-                else context.open(
-                    Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))),
-                    "No phone app answered. Open the unit's Bluetooth phone app from Apps.",
-                )
-            }
-            IconBtn(Ic.back, "Delete digit", size = 80.dp, iconSize = 28.dp, tint = C.dim, corner = 40.dp) { number = number.dropLast(1) }
-        }
-    }
-}
-
-// ---------------------------------------------------------------- Bluetooth
-
-@Composable
-fun BluetoothPanel() {
-    val context = LocalContext.current
-    val state by produceState<Pair<Boolean, List<BtDevice>>>(true to emptyList()) {
-        while (true) {
-            value = withContext(Dispatchers.IO) { SystemInfo.btEnabled(context) to SystemInfo.btDevices(context) }
-            delay(4000)
-        }
-    }
-    val (on, devices) = state
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PanelTitle("Bluetooth", if (on) "On" else "Off")
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (!SystemInfo.hasBtPermission(context)) {
-                T("DriveOS needs the Nearby devices permission to list your devices.", 15, C.dim)
-            } else if (devices.isEmpty()) {
-                T("No paired devices. Some head units keep phone pairing inside their own Bluetooth app, so your phone may be connected and not show here.", 15, C.dim)
-            }
-            devices.forEach { d ->
-                Tile(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        T(d.name, 16, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
-                        T(if (d.connected) "Connected" else "Not connected", 13, if (d.connected) C.green else C.dim)
-                    }
-                }
-            }
-        }
-        Btn("Pair or manage devices", Modifier.fillMaxWidth()) { context.open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-    }
-}
 
 // ---------------------------------------------------------------- Apps
 
@@ -425,18 +346,6 @@ fun TripsPanel(s: AppSettings) {
     val scope = rememberCoroutineScope()
     val sum by TripsRepo.summary.collectAsStateWithLifecycle()
 
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                try {
-                    context.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(tripsCsv()) }
-                    true
-                } catch (_: Exception) { false }
-            }
-            context.toast(if (ok) "Trips saved" else "Couldn't save the file")
-        }
-    }
-
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         PanelTitle("Trips", VehicleMath.odometer(s, sum.totalMiles)?.let { "Odometer ~" + Fmt.dist(it, s, 0) })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -478,12 +387,29 @@ fun TripsPanel(s: AppSettings) {
             }
         }
         Btn("Export CSV", Modifier.fillMaxWidth()) {
-            try { export.launch("driveos-trips.csv") } catch (_: Exception) { context.toast("This unit has no file picker") }
+            scope.launch {
+                val where = withContext(Dispatchers.IO) { runCatching { saveTrips(context) }.getOrNull() }
+                context.toast(if (where != null) "Trips saved to $where" else "Couldn't save the file")
+            }
         }
     }
 }
 
 private fun hm(sec: Long): String = if (sec >= 3600) "${sec / 3600} h ${sec / 60 % 60} min" else "${sec / 60} min"
+
+/** Saves without opening a file app. Returns where it went. */
+private fun saveTrips(c: android.content.Context): String {
+    val name = "driveos-trips-" + java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date()) + ".csv"
+    if (Build.VERSION.SDK_INT >= 29) {
+        val v = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, name); put(MediaStore.Downloads.MIME_TYPE, "text/csv") }
+        val uri = c.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
+        c.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(tripsCsv()) }
+        return "Downloads/$name"
+    }
+    val f = java.io.File(c.getExternalFilesDir(null), name)
+    f.writeText(tripsCsv())
+    return f.path
+}
 
 private fun tripsCsv(): String {
     val f = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)

@@ -152,7 +152,7 @@ private fun AlertsTab(s: AppSettings) {
         Pills(listOf("0" to 0, "+3" to 3, "+5" to 5, "+10" to 10), s.tolerance) { v -> Prefs.update { it.copy(tolerance = v) } }
     }
     SettingRow("Sound") {
-        Pills(listOf("Beep" to "Beep", "Chime" to "Chime", "Voice" to "Voice"), s.sound) { v -> Prefs.update { it.copy(sound = v) } }
+        Pills(listOf("Ding" to "Ding", "Chime" to "Chime", "Voice" to "Voice"), s.sound) { v -> Prefs.update { it.copy(sound = v) } }
     }
     SettingRow("Repeat") {
         Pills(listOf("Once" to 0, "10 s" to 10, "15 s" to 15, "30 s" to 30), s.repeatSec) { v -> Prefs.update { it.copy(repeatSec = v) } }
@@ -229,8 +229,11 @@ private fun DisplayTab(s: AppSettings) {
             s.accent,
         ) { v -> Prefs.update { it.copy(accent = v) } }
     }
-    SettingRow("Android settings", "Brightness, Wi-Fi and everything else") {
-        Btn("Open") { context.open(Intent(Settings.ACTION_SETTINGS)) }
+    SettingRow("Brightness", if (s.brightness == 0) "Follows the device" else "Only while DriveOS is open") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberSlider("Brightness", if (s.brightness == 0) 70 else s.brightness, 5..100) { v -> Prefs.update { it.copy(brightness = v) } }
+            if (s.brightness != 0) Btn("Auto", height = 44.dp) { Prefs.update { it.copy(brightness = 0) } }
+        }
     }
 }
 
@@ -312,5 +315,8 @@ private fun AboutTab() {
     SettingRow("Map", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap") {}
     SettingRow("Speed limits", "© OpenStreetMap contributors, through Overpass API") {}
     SettingRow("Weather", "Open-Meteo.com, CC BY 4.0") {}
+    SettingRow("Search and routes", "Photon by Komoot, OSRM on the FOSSGIS server, © OpenStreetMap contributors") {}
     SettingRow("Traffic", "© TomTom") {}
+    val context = LocalContext.current
+    SettingRow("Android settings", "Leaves DriveOS") { Btn("Open") { context.open(Intent(Settings.ACTION_SETTINGS)) } }
 }

@@ -1,5 +1,6 @@
 package com.driveos
 
+import com.driveos.service.PhoneRepo
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -43,8 +44,30 @@ class MainActivity : ComponentActivity() {
             Prefs.settings.map { it.fullScreen }.distinctUntilChanged().collect { applyFullScreen() }
         }
 
+        lifecycleScope.launch {
+            Prefs.settings.map { it.brightness }.distinctUntilChanged().collect { b ->
+                window.attributes = window.attributes.apply { screenBrightness = if (b <= 0) -1f else b / 100f }
+            }
+        }
+        // Show calls even when a phone or tablet is locked
+        lifecycleScope.launch {
+            PhoneRepo.call.map { it != null }.distinctUntilChanged().collect { inCall ->
+                if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(inCall); setTurnScreenOn(inCall) }
+            }
+        }
+        takeDial(intent)
+
         val missing = wantedPermissions().filter { !granted(it) }
         if (savedInstanceState == null && missing.isNotEmpty()) askPermissions.launch(missing.toTypedArray())
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeDial(intent)
+    }
+
+    private fun takeDial(i: Intent?) {
+        if (i?.action == Intent.ACTION_DIAL) PhoneRepo.dialRequest.value = i.data?.schemeSpecificPart.orEmpty()
     }
 
     override fun onResume() {
@@ -72,8 +95,7 @@ class MainActivity : ComponentActivity() {
     private fun wantedPermissions(): List<String> = buildList {
         add(Manifest.permission.ACCESS_FINE_LOCATION)
         add(Manifest.permission.ACCESS_COARSE_LOCATION)
-        if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
-        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_CONNECT); add(Manifest.permission.BLUETOOTH_SCAN) }
     }
 
     /** Android 14 refuses a location service without the permission, so wait until it's granted. */

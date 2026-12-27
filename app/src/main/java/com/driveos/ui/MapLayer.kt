@@ -1,5 +1,16 @@
 package com.driveos.ui
 
+import androidx.compose.runtime.mutableIntStateOf
+import com.driveos.service.NavRepo
+import com.driveos.service.Place
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Brush
@@ -74,6 +85,8 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
     val follow by MapUi.follow.collectAsStateWithLifecycle()
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var styled by remember { mutableIntStateOf(0) }
+    val nav by NavRepo.nav.collectAsStateWithLifecycle()
     var placed by remember { mutableStateOf(false) }
     val lastBearing = remember { floatArrayOf(0f) }
 
@@ -123,6 +136,11 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
             m.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) MapUi.follow.value = false
             }
+            m.addOnMapLongClickListener { p ->
+                NavRepo.start(Place("Pinned spot", "%.4f, %.4f".format(p.latitude, p.longitude), p.latitude, p.longitude))
+                MapUi.follow.value = true
+                true
+            }
             m.addOnCameraMoveListener { updateMarker(m) }
             m.addOnCameraIdleListener { updateMarker(m) }
             map = m
@@ -134,8 +152,12 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
     val night = when (s.mapTheme) { "Day" -> false; "Night" -> true; else -> autoNight }
     val traffic = trafficOn(s)
 
-    LaunchedEffect(map, night, traffic, s.tomtomKey) {
+    LaunchedEffect(map, night, traffic, s.tomtomKey, s.accent) {
         val m = map ?: return@LaunchedEffect
+        fun line(id: String, color: Int, scale: Float) = LineLayer(id, "route").withProperties(
+            PropertyFactory.lineColor(color), PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"),
+            PropertyFactory.lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(12, 5f * scale), Expression.stop(16, 9f * scale), Expression.stop(18, 15f * scale))),
+        )
         m.setStyle(Style.Builder().fromUri(if (night) NIGHT_STYLE else DAY_STYLE)) { style ->
             if (traffic) {
                 val url = "https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${s.tomtomKey}"
@@ -144,7 +166,29 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
                 val labels = style.layers.firstOrNull { it is SymbolLayer }
                 if (labels != null) style.addLayerBelow(layer, labels.id) else style.addLayer(layer)
             }
+            style.addSource(GeoJsonSource("route"))
+            style.addSource(GeoJsonSource("dest"))
+            val top = style.layers.firstOrNull { it is SymbolLayer }?.id
+            listOf(
+                line("route-case", 0xFF0B1F3D.toInt(), 1.45f), line("route-line", s.accent.toInt(), 1f),
+                CircleLayer("dest", "dest").withProperties(
+                    PropertyFactory.circleRadius(9f), PropertyFactory.circleColor(s.accent.toInt()),
+                    PropertyFactory.circleStrokeColor(0xFFFFFFFF.toInt()), PropertyFactory.circleStrokeWidth(4f),
+                ),
+            ).forEach { if (top != null) style.addLayerBelow(it, top) else style.addLayer(it) }
+            styled++
         }
+    }
+
+    // Blue route line and destination dot
+    val route = nav?.route
+    LaunchedEffect(map, styled, route) {
+        val style = map?.style ?: return@LaunchedEffect
+        if (styled == 0 || !style.isFullyLoaded) return@LaunchedEffect
+        val pts = route?.let { r -> r.lats.indices.map { Point.fromLngLat(r.lons[it], r.lats[it]) } }.orEmpty()
+        val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
+        style.getSourceAs<GeoJsonSource>("route")?.let { if (pts.isEmpty()) it.setGeoJson(empty) else it.setGeoJson(LineString.fromLngLats(pts)) }
+        style.getSourceAs<GeoJsonSource>("dest")?.let { if (pts.isEmpty()) it.setGeoJson(empty) else it.setGeoJson(pts.last()) }
     }
 
     // Move with the car
