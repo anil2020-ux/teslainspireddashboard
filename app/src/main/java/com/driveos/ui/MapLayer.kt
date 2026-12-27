@@ -56,8 +56,10 @@ import org.maplibre.android.style.sources.TileSet
 import java.util.Calendar
 import kotlin.math.roundToInt
 
-private const val DAY_STYLE = "https://tiles.openfreemap.org/styles/liberty"
+private const val DAY_STYLE = "https://tiles.openfreemap.org/styles/positron"
 private const val NIGHT_STYLE = "https://tiles.openfreemap.org/styles/dark"
+
+private val CLUTTER = listOf("poi", "transit", "airport", "housenumber")
 
 private fun nightNow(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 18 }
 
@@ -133,6 +135,8 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
     LaunchedEffect(map, night, traffic, s.tomtomKey) {
         val m = map ?: return@LaunchedEffect
         m.setStyle(Style.Builder().fromUri(if (night) NIGHT_STYLE else DAY_STYLE)) { style ->
+            // Shops, bus stops and other pins are clutter while driving
+            style.layers.filter { l -> CLUTTER.any { l.id.contains(it) } }.forEach { style.removeLayer(it) }
             if (traffic) {
                 val url = "https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${s.tomtomKey}"
                 style.addSource(RasterSource("traffic", TileSet("2.1.0", url), 256))

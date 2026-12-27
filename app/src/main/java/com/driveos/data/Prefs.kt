@@ -28,7 +28,7 @@ data class AppSettings(
     val markerColor: Long = 0xFFE5484D,
     val markerSize: Int = 110,
     val headingUp: Boolean = true,
-    val mapTheme: String = "Auto",    // Day, Night, Auto
+    val mapTheme: String = "Night",   // Day, Night, Auto
     val zoomWithSpeed: Boolean = true,
     val traffic: Boolean = false,
     val tomtomKey: String = "",

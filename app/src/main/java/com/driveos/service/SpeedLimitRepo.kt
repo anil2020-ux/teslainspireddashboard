@@ -138,7 +138,7 @@ object SpeedLimitRepo {
                         var diff = abs(segBearing - f.bearing) % 360
                         if (diff > 180) diff = 360 - diff
                         if (!w.oneway && diff > 90) diff = 180 - diff
-                        if (diff > 45) score += 20
+                        if (diff > 50) { i += 2; continue }   // a cross street, not ours
                     }
                     if (score < wayScore) wayScore = score
                 }
