@@ -3,6 +3,7 @@
     "code": 4, "name": "0.4.0",
     "features": [
       "Big, easy-to-read directions with the next turn, the one after it, and your arrival time",
+      "Clearer route: street names no longer cover the blue line, and the next turn is marked",
       "DriveOS checks for updates when you open it and lists what's new",
       "Install updates without leaving the app"
     ]

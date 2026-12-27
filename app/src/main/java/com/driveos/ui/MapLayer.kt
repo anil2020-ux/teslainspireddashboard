@@ -3,6 +3,7 @@ package com.driveos.ui
 import androidx.compose.runtime.mutableIntStateOf
 import com.driveos.service.NavRepo
 import com.driveos.service.Place
+import com.driveos.service.Turn
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
@@ -168,9 +169,15 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, leftDp: Int = 300) {
             }
             style.addSource(GeoJsonSource("route"))
             style.addSource(GeoJsonSource("dest"))
-            val top = style.layers.firstOrNull { it is SymbolLayer }?.id
+            style.addSource(GeoJsonSource("turn"))
+            // Above street names, so a name never hides the blue line. City names stay on top.
+            val top = style.layers.firstOrNull { it.id == "water-name" }?.id
             listOf(
-                line("route-case", 0xFF0B1F3D.toInt(), 1.45f), line("route-line", s.accent.toInt(), 1f),
+                line("route-case", 0xFFFFFFFF.toInt(), 1.75f), line("route-line", s.accent.toInt(), 1.35f),
+                CircleLayer("turn", "turn").withProperties(
+                    PropertyFactory.circleRadius(11f), PropertyFactory.circleColor(0xFFFFFFFF.toInt()),
+                    PropertyFactory.circleStrokeColor(0xFF0B1F3D.toInt()), PropertyFactory.circleStrokeWidth(4f),
+                ),
                 CircleLayer("dest", "dest").withProperties(
                     PropertyFactory.circleRadius(9f), PropertyFactory.circleColor(s.accent.toInt()),
                     PropertyFactory.circleStrokeColor(0xFFFFFFFF.toInt()), PropertyFactory.circleStrokeWidth(4f),
@@ -191,11 +198,27 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, leftDp: Int = 300) {
         style.getSourceAs<GeoJsonSource>("dest")?.let { if (pts.isEmpty()) it.setGeoJson(empty) else it.setGeoJson(pts.last()) }
     }
 
+    // White dot where the next turn is
+    val turnAt = nav?.let { n -> n.route?.steps?.getOrNull(n.stepIndex)?.takeIf { it.turn != Turn.ARRIVE }?.at }
+    LaunchedEffect(map, styled, route, turnAt) {
+        val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("turn") ?: return@LaunchedEffect
+        val i = if (route == null || turnAt == null) -1 else route.along.indexOfFirst { it >= turnAt - 1 }
+        if (i < 0 || route == null) src.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>()))
+        else src.setGeoJson(Point.fromLngLat(route.lons[i], route.lats[i]))
+    }
+
     // Move with the car
-    LaunchedEffect(map, fix, follow, panelOpen, leftDp, s.headingUp, s.zoomWithSpeed, s.mapZoom) {
+    LaunchedEffect(map, fix, route, follow, panelOpen, leftDp, s.headingUp, s.zoomWithSpeed, s.mapZoom) {
         val m = map ?: return@LaunchedEffect
         val f = fix ?: return@LaunchedEffect
         if (f.hasBearing && f.speedMps > 1f) lastBearing[0] = f.bearing
+        else if (f.speedMps < 1f && route != null && nav?.stepIndex == 0) {
+            // Parked at the start of a route: face the way it leaves, since GPS can't tell which way the car points
+            val i = route.along.indexOfFirst { it > 25 }.coerceAtLeast(1)
+            val o = FloatArray(2)
+            android.location.Location.distanceBetween(route.lats[0], route.lons[0], route.lats[i], route.lons[i], o)
+            lastBearing[0] = (o[1] + 360) % 360
+        }
         if (!follow) { updateMarker(m); return@LaunchedEffect }
 
         val zoom = s.mapZoom + if (s.zoomWithSpeed) 17.6 - (f.mph / 75f).coerceIn(0f, 1f) * 1.8 else 17.0
