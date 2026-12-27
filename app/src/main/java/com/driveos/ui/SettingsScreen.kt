@@ -177,7 +177,8 @@ private fun AlertsTab(s: AppSettings) {
 }
 
 private val LOOKS = listOf(
-    Triple("Midnight", Color(0xFF17181A), Color(0xFF6C727A)),
+    Triple("Carbon", Color(0xFF1D1F23), Color(0xFF646B76)),
+    Triple("Midnight", Color(0xFF1B3554), Color(0xFF6079A6)),
     Triple("Graphite", Color(0xFF2A2D32), Color(0xFF8D95A1)),
     Triple("Ocean", Color(0xFF151B24), Color(0xFF55667B)),
 )
@@ -190,7 +191,7 @@ private fun LookPicker(s: AppSettings) {
             val on = s.nightLook == name
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Canvas(
-                    Modifier.size(112.dp, 70.dp).tap("$name map") { Prefs.update { it.copy(nightLook = name, mapTheme = if (it.mapTheme == "Day") "Night" else it.mapTheme) } }
+                    Modifier.size(96.dp, 62.dp).tap("$name map") { Prefs.update { it.copy(nightLook = name, mapTheme = if (it.mapTheme == "Day") "Night" else it.mapTheme) } }
                         .clip(RoundedCornerShape(14.dp)).background(bg)
                         .border(2.dp, if (on) LocalAccent.current else Color(0x33FFFFFF), RoundedCornerShape(14.dp)),
                 ) {

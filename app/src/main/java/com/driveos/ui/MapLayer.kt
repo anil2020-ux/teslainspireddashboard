@@ -74,7 +74,7 @@ import java.util.Calendar
 import kotlin.math.roundToInt
 
 private const val DAY_STYLE = "asset://map_day.json"     // made by scripts/make_map_styles.py
-private fun nightStyle(look: String) = "asset://map_" + when (look) { "Graphite" -> "graphite"; "Ocean" -> "ocean"; else -> "midnight" } + ".json"
+private fun nightStyle(look: String) = "asset://map_" + when (look) { "Graphite" -> "graphite"; "Ocean" -> "ocean"; "Midnight" -> "midnight"; else -> "carbon" } + ".json"
 
 private fun nightNow(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 18 }
 
@@ -192,7 +192,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                     PropertyFactory.lineColor(0xFFB7C3D6.toInt()), PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"),
                     PropertyFactory.lineWidth(7f), PropertyFactory.lineOpacity(0.9f),
                 ),
-                line("route-case", 0xFF0A4FA8.toInt(), 1.9f), line("route-line", 0xFF22D3FF.toInt(), 1.35f),
+                line("route-case", 0xFF1E52B8.toInt(), 1.7f), line("route-line", 0xFF4C92FF.toInt(), 1.25f),
                 CircleLayer("turn", "turn").withProperties(
                     PropertyFactory.circleRadius(11f), PropertyFactory.circleColor(0xFFFFFFFF.toInt()),
                     PropertyFactory.circleStrokeColor(0xFF0B1F3D.toInt()), PropertyFactory.circleStrokeWidth(4f),

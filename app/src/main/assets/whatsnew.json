@@ -1,5 +1,14 @@
 [
   {
+    "code": 15,
+    "name": "0.9.5",
+    "features": [
+      "New calmer map look, Carbon: soft roads, lighter names, colored dots for gas, food and shops",
+      "Cleaner day map",
+      "The old looks are still in Settings > Map"
+    ]
+  },
+  {
     "code": 14,
     "name": "0.9.4",
     "features": [

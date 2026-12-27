@@ -13,9 +13,14 @@ GRAPHITE = dict(bg="#2A2D32", block="#2E3136", park="#2E3B34", water="#24384A", 
 OCEAN = dict(bg="#151B24", block="#19212B", park="#17302B", water="#10314D", bld="#263140",
              minor="#3A4757", major="#55667B", mway="#7A8FAB", case="#0E131A", path="#2B3542", rail="#303B49",
              text="#E4EAF1", dim="#A9B6C6", halo="#10161E")
-DAY = dict(bg="#E9ECF0", block="#E3E7EC", park="#CFE5CF", water="#A9CDEB", bld="#D3D9E1",
-           minor="#FFFFFF", major="#FFFFFF", mway="#FFD98A", case="#B4BEC9", path="#D0D6DD", rail="#C2C9D2",
-           text="#1D2733", dim="#4B5866", halo="#FFFFFF")
+
+# Calm, neutral, the way car makers draw it: soft roads, no outlines, names that don't shout
+CARBON = dict(bg="#1D1F23", block="#212328", park="#1F2D26", water="#152A3D", bld="#2A2D33",
+             minor="#383C43", major="#4A4F58", mway="#646B76", case="#1D1F23", path="#2A2D32", rail="#30343A",
+             text="#E3E6EA", dim="#9AA1AB", halo="#1D1F23", clean=True)
+DAY = dict(bg="#F1F2F4", block="#ECEEF1", park="#D3E8D2", water="#B3D4F0", bld="#E0E3E7",
+           minor="#FFFFFF", major="#FFFFFF", mway="#B9C6D8", case="#D5DAE1", path="#DEE2E7", rail="#CDD2D8",
+           text="#2A313B", dim="#68717E", halo="#FFFFFF", clean=True)
 
 MINOR = ["minor", "service", "track", "raceway"]
 MAJOR = ["primary", "secondary", "tertiary", "trunk"]
@@ -24,7 +29,8 @@ def width(*stops):
     return ["interpolate", ["exponential", 1.6], ["zoom"], *[x for s in stops for x in s]]
 
 def style(c):
-    quiet = c.get("quiet", False)
+    clean = c.get("clean", False)
+    quiet = c.get("quiet", False) or clean
     cls = lambda names: ["match", ["get", "class"], names, True, False]
     surface = ["!=", ["get", "brunnel"], "tunnel"]
     def road(id, flt, color, w, cap="round", minzoom=4, **paint):
@@ -38,7 +44,7 @@ def style(c):
         lay = {"text-field": ["coalesce", ["get", "name:en"], ["get", "name"]], "text-font": [font], "text-size": size, **layout}
         if line: lay.update({"symbol-placement": "line", "symbol-spacing": 320, "text-rotation-alignment": "map", "text-pitch-alignment": "viewport"})
         return dict(id=id, type="symbol", source="omt", minzoom=minzoom, filter=flt, **{"source-layer": layer}, layout=lay,
-                    paint={"text-color": color, "text-halo-color": c["halo"], "text-halo-width": 2})
+                    paint={"text-color": color, "text-halo-color": c["halo"], "text-halo-width": 1.4 if clean else 2})
     w_service = width((13, .5), (16, 4), (18, 12))
     w_minor = width((12, .6), (15, 5), (17, 14), (19, 40))
     w_major = width((7, .8), (12, 3), (15, 9), (17, 22), (19, 60))
@@ -49,6 +55,14 @@ def style(c):
     major = ["all", surface, cls(MAJOR)]
     mway = ["all", surface, cls(["motorway"])]
     road_size = ["interpolate", ["linear"], ["zoom"], 13, 11, 16, 15, 18, 18]
+    bold = "Noto Sans Regular" if clean else "Noto Sans Bold"
+    # Places people steer by get a small colored dot, one color per kind
+    kinds = ["match", ["get", "class"], "fuel", "#4C9BFF", "fast_food", "#FF9F45", "grocery", "#4CC38A", "#A78BFA"]
+    wanted = ["match", ["get", "class"], ["fuel", "bank", "fast_food", "grocery"], True, False]
+    dots = [dict(id="poi-dot", type="circle", source="omt", minzoom=15.5, filter=wanted, **{"source-layer": "poi"},
+                 paint={"circle-radius": 4.5, "circle-color": kinds, "circle-stroke-color": c["bg"], "circle-stroke-width": 1.5})] if clean else []
+    poi = label("poi-name", "poi", wanted, 12 if clean else 13, c["dim"] if clean else "#A9B8FF", bold, minzoom=15.5,
+                **{"text-max-width": 9, "text-padding": 12, **({"text-anchor": "top", "text-offset": [0, .6]} if clean else {})})
     return {
         "version": 8, "name": "DriveOS",
         "sources": {"omt": {"type": "vector", "url": "https://tiles.openfreemap.org/planet"}},
@@ -64,20 +78,21 @@ def style(c):
             road("rail", cls(["rail", "transit"]), c["rail"], width((12, .6), (17, 3)), "butt", 12, **{"line-dasharray": [4, 2]}),
             road("path", cls(["path"]), c["path"], width((15, 1), (18, 4)), minzoom=17 if quiet else 15),
             road("alley", alley, c["path"], w_service, minzoom=16 if quiet else 14),
-            road("street-case", street, c["case"], grow(w_minor, 3), minzoom=13),
+            *([] if clean and c["case"] == c["bg"] else [road("street-case", street, c["case"], grow(w_minor, 3), minzoom=13),
             road("major-case", major, c["case"], grow(w_major, 4), minzoom=11),
-            road("mway-case", mway, c["case"], grow(w_mway, 4), minzoom=9),
+            road("mway-case", mway, c["case"], grow(w_mway, 4), minzoom=9)]),
             road("street", street, c["minor"], w_minor, minzoom=11),
             road("major", major, c["major"], w_major, minzoom=6),
             road("mway", mway, c["mway"], w_mway),
             dict(id="buildings", type="fill-extrusion", source="omt", minzoom=15, **{"source-layer": "building"},
-                 paint={"fill-extrusion-color": c["bld"], "fill-extrusion-opacity": 0.45 if quiet else 0.6,
+                 paint={"fill-extrusion-color": c["bld"], "fill-extrusion-opacity": 0.35 if clean else 0.45 if quiet else 0.6,
                         # Low blocks: enough depth to look 3D without hiding the road ahead
-                        "fill-extrusion-height": ["min", ["*", ["coalesce", ["get", "render_height"], 6], 0.25 if quiet else 0.45], 14 if quiet else 30]}),
+                        "fill-extrusion-height": ["min", ["*", ["coalesce", ["get", "render_height"], 6], 0.15 if clean else 0.25 if quiet else 0.45], 8 if clean else 14 if quiet else 30]}),
             label("street-name", "transportation_name", cls(["minor"]), road_size, c["dim"], line=True, minzoom=16 if quiet else 15),
-            label("major-name", "transportation_name", cls(MAJOR + ["motorway"]), ["interpolate", ["linear"], ["zoom"], 11, 12, 16, 17, 18, 20], c["text"], "Noto Sans Bold", True, 11),
+            label("major-name", "transportation_name", cls(MAJOR + ["motorway"]), ["interpolate", ["linear"], ["zoom"], 11, 12, 16, 17, 18, 20], c["text"], bold, True, 11),
             label("water-name", "water_name", ["has", "name"], 14, c["dim"], "Noto Sans Italic", minzoom=9),
-            label("poi-name", "poi", ["match", ["get", "class"], ["fuel", "bank", "fast_food", "grocery"], True, False], 13, "#A9B8FF", "Noto Sans Bold", minzoom=15.5, **{"text-max-width": 9, "text-padding": 12}),
+            *dots,
+            poi,
             label("area-name", "place", cls(["suburb", "neighbourhood", "village"]), 15, c["dim"], minzoom=11, **{"text-max-width": 8}),
             label("town-name", "place", cls(["town"]), 17, c["text"], "Noto Sans Bold", minzoom=7),
             label("city-name", "place", cls(["city"]), 21, c["text"], "Noto Sans Bold", minzoom=4),
@@ -85,5 +100,5 @@ def style(c):
     }
 
 out = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "assets")
-for name, colors in (("map_midnight", MIDNIGHT), ("map_graphite", GRAPHITE), ("map_ocean", OCEAN), ("map_day", DAY)):
+for name, colors in (("map_carbon", CARBON), ("map_midnight", MIDNIGHT), ("map_graphite", GRAPHITE), ("map_ocean", OCEAN), ("map_day", DAY)):
     with open(os.path.join(out, name + ".json"), "w") as f: json.dump(style(colors), f, indent=1)
