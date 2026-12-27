@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -177,8 +176,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             // Above street names, so a name never hides the blue line. City names stay on top.
             val top = style.layers.firstOrNull { it.id == "water-name" }?.id
             listOf(
-                line("route-case", lerp(Color(s.accent), Color.Black, 0.5f).toArgb(), 1.9f),
-                line("route-line", lerp(Color(s.accent), Color.White, 0.2f).toArgb(), 1.35f),
+                line("route-case", 0xFF0A4FA8.toInt(), 1.9f), line("route-line", 0xFF22D3FF.toInt(), 1.35f),
                 CircleLayer("turn", "turn").withProperties(
                     PropertyFactory.circleRadius(11f), PropertyFactory.circleColor(0xFFFFFFFF.toInt()),
                     PropertyFactory.circleStrokeColor(0xFF0B1F3D.toInt()), PropertyFactory.circleStrokeWidth(4f),
