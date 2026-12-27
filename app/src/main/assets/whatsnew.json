@@ -1,5 +1,13 @@
 [
   {
+    "code": 7,
+    "name": "0.6.0",
+    "features": [
+      "BitChord built into the music player: search and browse without leaving DriveOS",
+      "Switch between BitChord and your phone's Bluetooth music"
+    ]
+  },
+  {
     "code": 6,
     "name": "0.5.1",
     "features": [

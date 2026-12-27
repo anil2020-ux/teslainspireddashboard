@@ -68,6 +68,7 @@ import com.driveos.data.TripsRepo
 import com.driveos.data.VehicleMath
 import com.driveos.service.AppEntry
 import com.driveos.service.BitChordBridge
+import com.driveos.service.BitChordLibrary
 import com.driveos.service.MediaRepo
 import com.driveos.service.SystemInfo
 import com.driveos.service.WeatherRepo
@@ -94,12 +95,17 @@ private fun Tile(modifier: Modifier = Modifier, content: @Composable () -> Unit)
 // ---------------------------------------------------------------- Music
 
 @Composable
-fun MusicPanel() {
+fun MusicPanel(onConnect: () -> Unit = {}) {
     val context = LocalContext.current
     val np by MediaRepo.nowPlaying.collectAsStateWithLifecycle()
     val access by MediaRepo.hasAccess.collectAsStateWithLifecycle()
     val n = np
-    var bitChordQuery by rememberSaveable { mutableStateOf("") }
+    val source by Prefs.settings.collectAsStateWithLifecycle()
+    val phone = source.musicSource == "Phone"
+    val bitChord = remember { BitChordBridge.isInstalled(context) }
+    var browsing by rememberSaveable { mutableStateOf(false) }
+    // Ready before you press anything, so Play can carry on where you left off
+    LaunchedEffect(bitChord, phone) { if (bitChord && !phone) BitChordLibrary.connect(context.applicationContext) }
 
     // Keep checking while this is on screen, so access counts the moment it's given
     LaunchedEffect(Unit) { while (true) { MediaRepo.start(context.applicationContext); delay(if (MediaRepo.hasAccess.value) 5000 else 1000) } }
@@ -143,6 +149,7 @@ fun MusicPanel() {
     var showQueue by rememberSaveable { mutableStateOf(false) }
     // The queue gets the whole card to itself, so nothing sits on top of the cover
     BackHandler(showQueue) { showQueue = false }
+    if (browsing && !phone) { BitChordView(base) { browsing = false }; return }
     if (showQueue && n != null) {
         QueueView(n, base) { showQueue = false }
         return
@@ -162,30 +169,9 @@ fun MusicPanel() {
                 Brush.verticalGradient(0f to Color.Transparent, 0.32f to base.copy(alpha = 0.05f), 0.6f to base.copy(alpha = 0.93f), 0.7f to base),
             ),
         )
-        if (BitChordBridge.isInstalled(context)) {
-            Row(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(18.dp)
-                    .clip(RoundedCornerShape(18.dp)).background(Color(0xB20B1016)).padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = bitChordQuery,
-                    onValueChange = { bitChordQuery = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    placeholder = { T("Search BitChord", 14, C.dim) },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedTextColor = C.text,
-                        unfocusedTextColor = C.text,
-                        cursorColor = LocalAccent.current,
-                        focusedIndicatorColor = LocalAccent.current,
-                        unfocusedIndicatorColor = Color(0x406E7A86),
-                    ),
-                )
-                Spacer(Modifier.width(8.dp))
-                Btn("Play", height = 44.dp) { BitChordBridge.search(context, bitChordQuery) }
+        Box(Modifier.align(Alignment.TopCenter).padding(14.dp).clip(CircleShape).background(Color(0xB20B1016))) {
+            Tabs(listOf(if (bitChord) "BitChord" else "This unit", "Phone"), if (phone) 1 else 0) {
+                MediaRepo.switchSource(context.applicationContext, if (it == 1) "Phone" else "BitChord")
             }
         }
         Column(
@@ -194,7 +180,12 @@ fun MusicPanel() {
         ) {
             Column {
                 T(n?.title ?: "Nothing playing", 26, weight = FontWeight.SemiBold, maxLines = 1)
-                T(n?.artist ?: if (n == null) "Start music on your phone or in any app" else " ", 16, Color(0xD9FFFFFF), maxLines = 1)
+                T(n?.artist ?: when {
+                    n != null -> " "
+                    phone -> "Connect your phone over Bluetooth, then press play on it"
+                    bitChord -> "Search BitChord to pick a song"
+                    else -> "Start music in any app"
+                }, 16, Color(0xD9FFFFFF), maxLines = 1)
             }
             if (n != null && n.durationMs > 0) {
                 val pos = position.coerceIn(0, n.durationMs)
@@ -237,6 +228,8 @@ fun MusicPanel() {
                 T(next?.title ?: "Find a song", 15, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
                 Glyph(Ic.search, 20.dp, C.dim)
             }
+            if (bitChord && !phone) Btn("Search BitChord", Modifier.fillMaxWidth(), height = 46.dp) { browsing = true }
+            if (phone && n == null) Btn("Bluetooth", Modifier.fillMaxWidth(), height = 46.dp) { onConnect() }
         }
     }
 }

@@ -193,7 +193,7 @@ private fun Home(s: AppSettings) {
                     },
                     label = "panel",
                 ) { p ->
-                    if (p == Screen.MUSIC) MusicPanel() else {
+                    if (p == Screen.MUSIC) MusicPanel { screen = Screen.CONNECT } else {
                         val tint = if (p == Screen.WEATHER) Color(0x664A7FC0) else Color.Transparent
                         Box(
                             Modifier.fillMaxSize()

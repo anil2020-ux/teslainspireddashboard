@@ -1,5 +1,6 @@
 package com.driveos.service
 
+import com.driveos.data.Prefs
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
@@ -82,13 +83,30 @@ object MediaRepo {
     }
 
     private fun pick(list: List<MediaController>?) {
-        val c = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull()
+        val wanted = list?.filter { fromSource(it.packageName) }
+        val c = wanted?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: wanted?.firstOrNull()
         if (c?.sessionToken != controller?.sessionToken) {
             controller?.unregisterCallback(callback)
             controller = c
             c?.registerCallback(callback, main)
         }
         publish()
+    }
+
+    /** Is this app the source picked in the music player? Without BitChord, any app on the unit counts. */
+    private fun fromSource(pkg: String): Boolean {
+        val phone = listOf("bluetooth", "btmusic", ".bt.").any { pkg.contains(it) }
+        if (Prefs.settings.value.musicSource == "Phone") return phone
+        val context = controllerContext ?: return true
+        return if (BitChordBridge.isInstalled(context)) pkg == BitChordBridge.PACKAGE else !phone
+    }
+
+    /** Switching source stops the one you were hearing. */
+    fun switchSource(context: Context, source: String) {
+        if (source == Prefs.settings.value.musicSource) return
+        controller?.transportControls?.pause()
+        Prefs.update { it.copy(musicSource = source) }
+        start(context)
     }
 
     private fun publish() {
@@ -136,7 +154,8 @@ object MediaRepo {
     fun playSearch(text: String) { controller?.transportControls?.playFromSearch(text, null) }
 
     fun playPause() {
-        val c = controller ?: return
+        val c = controller
+        if (c == null) { if (Prefs.settings.value.musicSource != "Phone") BitChordLibrary.resume(); return }
         if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play()
     }
 

@@ -51,6 +51,7 @@ data class AppSettings(
     // Android Auto / CarPlay
     val projectionPackage: String = "",
     val returnGuard: Boolean = false,
+    val musicSource: String = "BitChord",   // BitChord (on this unit) or Phone (over Bluetooth)
 )
 
 object Prefs {
@@ -145,6 +146,7 @@ object Prefs {
             showMpg = me.getBoolean("showMpg", d.showMpg),
             projectionPackage = sp.getString("projectionPackage", d.projectionPackage) ?: d.projectionPackage,
             returnGuard = sp.getBoolean("returnGuard", d.returnGuard),
+            musicSource = me.getString("musicSource", d.musicSource) ?: d.musicSource,
         )
     }
 
@@ -173,6 +175,7 @@ object Prefs {
             .putBoolean("zoomWithSpeed", s.zoomWithSpeed)
             .putFloat("mapZoom", s.mapZoom)
             .putBoolean("traffic", s.traffic)
+            .putString("musicSource", s.musicSource)
             .putBoolean("lowFuelAlert", s.lowFuelAlert)
             .putBoolean("showRange", s.showRange)
             .putBoolean("showMpg", s.showMpg)
