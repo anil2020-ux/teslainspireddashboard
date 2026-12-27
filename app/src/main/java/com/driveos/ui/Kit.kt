@@ -1,0 +1,303 @@
+package com.driveos.ui
+
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+object C {
+    val dock = Color(0xFF0B0D10)
+    val panel = Color(0xFF14181D)
+    val line = Color(0xFF262C33)
+    val tile = Color(0xFF1A1F25)
+    val button = Color(0xFF1F262D)
+    val text = Color(0xFFF2F4F6)
+    val dim = Color(0xFFA3ACB6)
+    val onAccent = Color(0xFF04122B)
+    val green = Color(0xFF5EE09A)
+    val amber = Color(0xFFF7C46C)
+    val red = Color(0xFFFF6B61)
+}
+
+val LocalAccent = staticCompositionLocalOf { Color(0xFF3E8BFF) }
+
+/** Line icons drawn on a 24x24 grid. */
+object Ic {
+    private fun line(name: String, d: String): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(
+            pathData = addPathNodes(d),
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ).build()
+
+    private fun solid(name: String, d: String): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+            .addPath(pathData = addPathNodes(d), fill = SolidColor(Color.White)).build()
+
+    val car = line("car", "M4 17v-4l2-6h12l2 6v4zM4 13h16M6 17v2M18 17v2")
+    val map = line("map", "M9 4L3 6v14l6-2l6 2l6-2V4l-6 2zM9 4v14M15 6v14")
+    val phone = line("phone", "M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2")
+    val music = line("music", "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0z")
+    val bluetooth = line("bluetooth", "M7 8l10 8l-5 4V4l5 4l-10 8")
+    val apps = line("apps", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")
+    val settings = line("settings", "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4")
+    val projection = line("projection", "M3 5h12v10H3zM6 19h6M18 8h3v11h-3z")
+    val trips = line("trips", "M4 20V10M10 20V4M16 20v-7M21 20H3")
+    val target = line("target", "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2v3M12 19v3M2 12h3M19 12h3")
+    val search = line("search", "M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4-4")
+    val sound = line("sound", "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6")
+    val muted = line("muted", "M4 9v6h4l5 4V5L8 9zM17 10l4 4M21 10l-4 4")
+    val pin = line("pin", "M9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z")
+    val wifi = line("wifi", "M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h0.01")
+    val back = line("back", "M20 5H9l-6 7l6 7h11zM12 9l6 6M18 9l-6 6")
+    val sun = line("sun", "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4")
+    val cloud = line("cloud", "M7 18h10a4 4 0 0 0 0-8a6 6 0 0 0-11 2a3 3 0 0 0 1 6")
+    val rain = line("rain", "M7 15h10a4 4 0 0 0 0-8a6 6 0 0 0-11 2a3 3 0 0 0 1 6M8 18v3M12 18v3M16 18v3")
+    val play = solid("play", "M7 4v16l13-8z")
+    val pause = solid("pause", "M6 5h4v14H6zM14 5h4v14h-4z")
+    val next = solid("next", "M5 4l10 8l-10 8zM17 5h3v14h-3z")
+    val prev = solid("prev", "M19 4L9 12l10 8zM4 5h3v14H4z")
+}
+
+fun weatherIcon(code: Int): ImageVector = when (code) {
+    0, 1 -> Ic.sun
+    2, 3, 45, 48 -> Ic.cloud
+    else -> Ic.rain
+}
+
+@Composable
+fun T(
+    text: String,
+    size: Int = 15,
+    color: Color = C.text,
+    weight: FontWeight = FontWeight.Normal,
+    modifier: Modifier = Modifier,
+    align: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    Text(
+        text = text,
+        modifier = modifier,
+        color = color,
+        fontSize = size.sp,
+        lineHeight = (size * 1.3f).sp,
+        fontWeight = weight,
+        textAlign = align,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+fun Glyph(icon: ImageVector, size: Dp = 24.dp, tint: Color = C.text) {
+    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(size), tint = tint)
+}
+
+fun Modifier.card(): Modifier = this
+    .clip(RoundedCornerShape(20.dp))
+    .background(C.panel)
+    .border(1.dp, C.line, RoundedCornerShape(20.dp))
+
+/** Swallows taps so they don't fall through a panel onto the map. */
+@Composable
+fun Modifier.blockTouches(): Modifier = this.clickable(
+    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+    indication = null,
+    onClick = {},
+)
+
+@Composable
+fun IconBtn(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 56.dp,
+    iconSize: Dp = 24.dp,
+    background: Color = C.panel,
+    tint: Color = C.text,
+    corner: Dp = 16.dp,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .size(size)
+            .clip(RoundedCornerShape(corner))
+            .background(background)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Glyph(icon, iconSize, tint) }
+}
+
+@Composable
+fun Btn(
+    text: String,
+    modifier: Modifier = Modifier,
+    background: Color = C.button,
+    color: Color = C.text,
+    height: Dp = 48.dp,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .heightIn(min = height)
+            .clip(RoundedCornerShape(12.dp))
+            .background(background)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) { T(text, 15, color, FontWeight.Medium, align = TextAlign.Center) }
+}
+
+@Composable
+fun Toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
+    Box(
+        Modifier
+            .size(width = 60.dp, height = 36.dp)
+            .clip(CircleShape)
+            .background(if (on) LocalAccent.current else Color(0xFF3A434D))
+            .clickable(role = Role.Switch) { onChange(!on) }
+            .semantics { contentDescription = "$label, ${if (on) "on" else "off"}" }
+            .padding(4.dp),
+        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+    ) { Box(Modifier.size(28.dp).clip(CircleShape).background(Color.White)) }
+}
+
+@Composable
+fun <V> Pills(options: List<Pair<String, V>>, selected: V, onPick: (V) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { (label, v) ->
+            val on = v == selected
+            Btn(
+                label,
+                background = if (on) LocalAccent.current else C.button,
+                color = if (on) C.onAccent else C.text,
+                height = 44.dp,
+            ) { onPick(v) }
+        }
+    }
+}
+
+@Composable
+fun SettingRow(title: String, note: String? = null, control: @Composable () -> Unit) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 13.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                T(title, 16)
+                if (note != null) T(note, 13, C.dim)
+            }
+            control()
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
+    }
+}
+
+/** Text box that saves when you press Done/Save. */
+@Composable
+fun Field(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    numeric: Boolean = false,
+    onSave: (String) -> Unit,
+) {
+    var text by remember(value) { mutableStateOf(value) }
+    val focus = LocalFocusManager.current
+    val commit = { onSave(text.trim()); focus.clearFocus() }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        T(label, 13, C.dim)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                textStyle = TextStyle(color = C.text, fontSize = 16.sp),
+                cursorBrush = SolidColor(C.text),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { commit() }),
+                modifier = Modifier.weight(1f),
+                decorationBox = { inner ->
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(C.tile)
+                            .border(1.dp, C.line, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { inner() }
+                },
+            )
+            if (text.trim() != value) {
+                Btn("Save", Modifier.width(76.dp), LocalAccent.current, C.onAccent, 46.dp) { commit() }
+            }
+        }
+    }
+}
+
+fun Context.toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+
+fun Context.open(intent: Intent, failMessage: String = "This unit doesn't have that screen") {
+    try {
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+        toast(failMessage)
+    }
+}

@@ -1,0 +1,239 @@
+package com.driveos.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.driveos.data.AppSettings
+import com.driveos.data.DriveState
+import com.driveos.data.MapUi
+import kotlinx.coroutines.delay
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.RasterLayer
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.RasterSource
+import org.maplibre.android.style.sources.TileSet
+import java.util.Calendar
+import kotlin.math.roundToInt
+
+private const val DAY_STYLE = "https://tiles.openfreemap.org/styles/liberty"
+private const val NIGHT_STYLE = "https://tiles.openfreemap.org/styles/dark"
+
+private fun nightNow(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 18 }
+
+fun trafficOn(s: AppSettings) = s.traffic && s.tomtomKey.isNotBlank()
+
+/** Full-screen live map with the car on it. [panelOpen] keeps the car clear of the right panel. */
+@Composable
+fun MapLayer(s: AppSettings, panelOpen: Boolean) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val fix by DriveState.fix.collectAsStateWithLifecycle()
+    val follow by MapUi.follow.collectAsStateWithLifecycle()
+
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var placed by remember { mutableStateOf(false) }
+    val lastBearing = remember { floatArrayOf(0f) }
+
+    val mapView = remember {
+        MapLibre.getInstance(context)
+        MapView(context).apply { onCreate(null) }
+    }
+
+    DisposableEffect(lifecycle, mapView) {
+        val obs = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose {
+            lifecycle.removeObserver(obs)
+            mapView.onDestroy()
+        }
+    }
+
+    fun updateMarker(m: MapLibreMap) {
+        val f = DriveState.fix.value ?: return
+        val cam = m.cameraPosition
+        val following = MapUi.follow.value
+        val at = (if (following) cam.target else null) ?: LatLng(f.lat, f.lon)
+        val p = m.projection.toScreenLocation(at)
+        MapUi.markerPx.value = Offset(p.x, p.y)
+        MapUi.markerRotation.value =
+            if (following && com.driveos.data.Prefs.settings.value.headingUp) 0f
+            else lastBearing[0] - cam.bearing.toFloat()
+    }
+
+    LaunchedEffect(mapView) {
+        mapView.getMapAsync { m ->
+            m.uiSettings.isLogoEnabled = false
+            m.uiSettings.isAttributionEnabled = false   // credit line is drawn by MapCredit
+            m.uiSettings.isCompassEnabled = false
+            m.cameraPosition = CameraPosition.Builder().target(LatLng(39.5, -98.35)).zoom(3.0).build()
+            m.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) MapUi.follow.value = false
+            }
+            m.addOnCameraMoveListener { updateMarker(m) }
+            m.addOnCameraIdleListener { updateMarker(m) }
+            map = m
+        }
+    }
+
+    // Day/night, rechecked every minute in Auto
+    val autoNight by produceState(nightNow()) { while (true) { value = nightNow(); delay(60_000) } }
+    val night = when (s.mapTheme) { "Day" -> false; "Night" -> true; else -> autoNight }
+    val traffic = trafficOn(s)
+
+    LaunchedEffect(map, night, traffic, s.tomtomKey) {
+        val m = map ?: return@LaunchedEffect
+        m.setStyle(Style.Builder().fromUri(if (night) NIGHT_STYLE else DAY_STYLE)) { style ->
+            if (traffic) {
+                val url = "https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${s.tomtomKey}"
+                style.addSource(RasterSource("traffic", TileSet("2.1.0", url), 256))
+                val layer = RasterLayer("traffic", "traffic").withProperties(PropertyFactory.rasterOpacity(0.85f))
+                val labels = style.layers.firstOrNull { it is SymbolLayer }
+                if (labels != null) style.addLayerBelow(layer, labels.id) else style.addLayer(layer)
+            }
+        }
+    }
+
+    // Move with the car
+    LaunchedEffect(map, fix, follow, panelOpen, s.headingUp, s.zoomWithSpeed) {
+        val m = map ?: return@LaunchedEffect
+        val f = fix ?: return@LaunchedEffect
+        if (f.hasBearing && f.speedMps > 1f) lastBearing[0] = f.bearing
+        if (!follow) { updateMarker(m); return@LaunchedEffect }
+
+        val zoom = if (s.zoomWithSpeed) 17.0 - (f.mph / 75f).coerceIn(0f, 1f) * 2.5 else 16.5
+        val pad = with(density) {
+            doubleArrayOf(300.dp.toPx().toDouble(), 260.dp.toPx().toDouble(), (if (panelOpen) 440.dp else 0.dp).toPx().toDouble(), 80.dp.toPx().toDouble())
+        }
+        val pos = CameraPosition.Builder()
+            .target(LatLng(f.lat, f.lon))
+            .zoom(zoom)
+            .bearing(if (s.headingUp) lastBearing[0].toDouble() else 0.0)
+            .tilt(if (s.headingUp) 45.0 else 0.0)
+            .padding(pad)
+            .build()
+        val update = CameraUpdateFactory.newCameraPosition(pos)
+        if (!placed) { placed = true; m.moveCamera(update) } else m.easeCamera(update, 1000, false)
+        updateMarker(m)
+    }
+
+    // Come back to the car after 20 s if you panned away while driving
+    LaunchedEffect(follow) {
+        while (!follow) {
+            delay(20_000)
+            if ((DriveState.fix.value?.mph ?: 0f) > 5f) MapUi.follow.value = true
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        val px by MapUi.markerPx.collectAsStateWithLifecycle()
+        val rot by MapUi.markerRotation.collectAsStateWithLifecycle()
+        val p = px
+        if (p != null && fix != null) {
+            val box = 140.dp
+            val half = with(density) { box.toPx() / 2 }
+            Marker(
+                s,
+                Modifier
+                    .offset { IntOffset((p.x - half).roundToInt(), (p.y - half).roundToInt()) }
+                    .size(box)
+                    .rotate(rot),
+            )
+        }
+    }
+}
+
+/** The car, arrow or dot. Also used as the preview in Settings. */
+@Composable
+fun Marker(s: AppSettings, modifier: Modifier = Modifier) {
+    val color = Color(s.markerColor)
+    val accent = LocalAccent.current
+    Canvas(modifier) {
+        val k = density * s.markerSize / 100f
+        drawCircle(accent.copy(alpha = 0.18f), radius = 40f * k)
+        translate(size.width / 2, size.height / 2) {
+            scale(k, k, pivot = Offset.Zero) {
+                when (s.markerShape) {
+                    "Arrow" -> drawArrow(color)
+                    "Dot" -> {
+                        drawCircle(Color.White, 19f, Offset.Zero)
+                        drawCircle(color, 14f, Offset.Zero)
+                    }
+                    else -> drawCar(color)
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawArrow(color: Color) {
+    val p = Path().apply { moveTo(0f, -30f); lineTo(22f, 24f); lineTo(0f, 13f); lineTo(-22f, 24f); close() }
+    drawPath(p, color)
+    drawPath(p, Color.White, style = Stroke(3f, join = StrokeJoin.Round))
+}
+
+private fun DrawScope.drawCar(color: Color) {
+    val glass = Color(0xFF14181C)
+    drawRoundRect(color, Offset(-17f, -34f), Size(34f, 68f), CornerRadius(11f, 11f))
+    drawRoundRect(Color.White, Offset(-17f, -34f), Size(34f, 68f), CornerRadius(11f, 11f), style = Stroke(2f))
+    drawPath(Path().apply { moveTo(-12f, -13f); quadraticTo(0f, -21f, 12f, -13f); lineTo(10f, -3f); lineTo(-10f, -3f); close() }, glass)
+    drawPath(Path().apply { moveTo(-10f, 18f); lineTo(10f, 18f); lineTo(12f, 25f); quadraticTo(0f, 29f, -12f, 25f); close() }, glass)
+    drawRect(Color(0xFFFFF3D6), Offset(-13f, -30f), Size(7f, 3f))
+    drawRect(Color(0xFFFFF3D6), Offset(6f, -30f), Size(7f, 3f))
+}
+
+/** Credit the map data licenses require. */
+@Composable
+fun MapCredit(s: AppSettings, modifier: Modifier = Modifier) {
+    T(
+        "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" + if (trafficOn(s)) " · Traffic © TomTom" else "",
+        11, Color(0xFFC4CBD3), modifier = modifier,
+    )
+}

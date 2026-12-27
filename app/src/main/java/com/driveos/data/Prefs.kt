@@ -1,0 +1,153 @@
+package com.driveos.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Every user setting in one place. Saved to SharedPreferences on each change. */
+data class AppSettings(
+    // Display
+    val fullScreen: Boolean = true,
+    val statusIcons: Boolean = true,
+    val clock24: Boolean = false,
+    val metric: Boolean = false,
+    val accent: Long = 0xFF3E8BFF,
+
+    // Speed alerts
+    val speedWarn: Boolean = true,
+    val tolerance: Int = 5,
+    val sound: String = "Beep",       // Beep, Chime, Voice
+    val repeatSec: Int = 15,          // 0 = once
+    val warnVolume: Int = 80,
+    val duck: Boolean = true,
+    val showSign: Boolean = true,
+
+    // Map & marker
+    val markerShape: String = "Car",  // Car, Arrow, Dot
+    val markerColor: Long = 0xFFE5484D,
+    val markerSize: Int = 110,
+    val headingUp: Boolean = true,
+    val mapTheme: String = "Auto",    // Day, Night, Auto
+    val zoomWithSpeed: Boolean = true,
+    val traffic: Boolean = false,
+    val tomtomKey: String = "",
+
+    // Vehicle
+    val vehicleName: String = "2013 Toyota Corolla",
+    val tankGal: Float = 13.2f,
+    val mpg: Float = 29f,
+    val odometerBase: Float = 0f,       // dash reading the user entered
+    val odometerBaseTotal: Float = 0f,  // logged miles at the moment they entered it
+    val fillTotal: Float = -1f,         // logged miles at last fill-up, -1 = never set
+    val lowFuelAlert: Boolean = true,
+
+    // Android Auto / CarPlay
+    val projectionPackage: String = "",
+    val returnGuard: Boolean = false,
+)
+
+object Prefs {
+    private lateinit var sp: SharedPreferences
+    private val _settings = MutableStateFlow(AppSettings())
+    val settings: StateFlow<AppSettings> = _settings
+
+    fun init(context: Context) {
+        sp = context.getSharedPreferences("driveos", Context.MODE_PRIVATE)
+        _settings.value = load()
+    }
+
+    fun update(change: (AppSettings) -> AppSettings) {
+        val next = change(_settings.value)
+        _settings.value = next
+        save(next)
+    }
+
+    // ---- Logged miles, written often, kept apart from settings ----
+    fun totalMiles(): Double = sp.getFloat("total_miles", 0f).toDouble()
+    fun setTotalMiles(v: Double) { sp.edit().putFloat("total_miles", v.toFloat()).apply() }
+
+    // ---- Speed limits the user set by hand, per OpenStreetMap road id ----
+    fun limitOverrides(): Map<Long, Int> =
+        (sp.getString("limit_overrides", "") ?: "")
+            .split(',')
+            .mapNotNull { e ->
+                val p = e.split(':')
+                if (p.size == 2) p[0].toLongOrNull()?.let { id -> p[1].toIntOrNull()?.let { id to it } } else null
+            }.toMap()
+
+    fun setLimitOverride(wayId: Long, mph: Int?) {
+        val m = limitOverrides().toMutableMap()
+        if (mph == null) m.remove(wayId) else m[wayId] = mph
+        sp.edit().putString("limit_overrides", m.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
+    }
+
+    private fun load(): AppSettings {
+        val d = AppSettings()
+        return AppSettings(
+            fullScreen = sp.getBoolean("fullScreen", d.fullScreen),
+            statusIcons = sp.getBoolean("statusIcons", d.statusIcons),
+            clock24 = sp.getBoolean("clock24", d.clock24),
+            metric = sp.getBoolean("metric", d.metric),
+            accent = sp.getLong("accent", d.accent),
+            speedWarn = sp.getBoolean("speedWarn", d.speedWarn),
+            tolerance = sp.getInt("tolerance", d.tolerance),
+            sound = sp.getString("sound", d.sound) ?: d.sound,
+            repeatSec = sp.getInt("repeatSec", d.repeatSec),
+            warnVolume = sp.getInt("warnVolume", d.warnVolume),
+            duck = sp.getBoolean("duck", d.duck),
+            showSign = sp.getBoolean("showSign", d.showSign),
+            markerShape = sp.getString("markerShape", d.markerShape) ?: d.markerShape,
+            markerColor = sp.getLong("markerColor", d.markerColor),
+            markerSize = sp.getInt("markerSize", d.markerSize),
+            headingUp = sp.getBoolean("headingUp", d.headingUp),
+            mapTheme = sp.getString("mapTheme", d.mapTheme) ?: d.mapTheme,
+            zoomWithSpeed = sp.getBoolean("zoomWithSpeed", d.zoomWithSpeed),
+            traffic = sp.getBoolean("traffic", d.traffic),
+            tomtomKey = sp.getString("tomtomKey", d.tomtomKey) ?: d.tomtomKey,
+            vehicleName = sp.getString("vehicleName", d.vehicleName) ?: d.vehicleName,
+            tankGal = sp.getFloat("tankGal", d.tankGal),
+            mpg = sp.getFloat("mpg", d.mpg),
+            odometerBase = sp.getFloat("odometerBase", d.odometerBase),
+            odometerBaseTotal = sp.getFloat("odometerBaseTotal", d.odometerBaseTotal),
+            fillTotal = sp.getFloat("fillTotal", d.fillTotal),
+            lowFuelAlert = sp.getBoolean("lowFuelAlert", d.lowFuelAlert),
+            projectionPackage = sp.getString("projectionPackage", d.projectionPackage) ?: d.projectionPackage,
+            returnGuard = sp.getBoolean("returnGuard", d.returnGuard),
+        )
+    }
+
+    private fun save(s: AppSettings) {
+        sp.edit()
+            .putBoolean("fullScreen", s.fullScreen)
+            .putBoolean("statusIcons", s.statusIcons)
+            .putBoolean("clock24", s.clock24)
+            .putBoolean("metric", s.metric)
+            .putLong("accent", s.accent)
+            .putBoolean("speedWarn", s.speedWarn)
+            .putInt("tolerance", s.tolerance)
+            .putString("sound", s.sound)
+            .putInt("repeatSec", s.repeatSec)
+            .putInt("warnVolume", s.warnVolume)
+            .putBoolean("duck", s.duck)
+            .putBoolean("showSign", s.showSign)
+            .putString("markerShape", s.markerShape)
+            .putLong("markerColor", s.markerColor)
+            .putInt("markerSize", s.markerSize)
+            .putBoolean("headingUp", s.headingUp)
+            .putString("mapTheme", s.mapTheme)
+            .putBoolean("zoomWithSpeed", s.zoomWithSpeed)
+            .putBoolean("traffic", s.traffic)
+            .putString("tomtomKey", s.tomtomKey)
+            .putString("vehicleName", s.vehicleName)
+            .putFloat("tankGal", s.tankGal)
+            .putFloat("mpg", s.mpg)
+            .putFloat("odometerBase", s.odometerBase)
+            .putFloat("odometerBaseTotal", s.odometerBaseTotal)
+            .putFloat("fillTotal", s.fillTotal)
+            .putBoolean("lowFuelAlert", s.lowFuelAlert)
+            .putString("projectionPackage", s.projectionPackage)
+            .putBoolean("returnGuard", s.returnGuard)
+            .apply()
+    }
+}

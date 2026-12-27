@@ -1,0 +1,310 @@
+package com.driveos.ui
+
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.driveos.BuildConfig
+import com.driveos.data.AppSettings
+import com.driveos.data.Prefs
+import com.driveos.data.TripsRepo
+import com.driveos.data.VehicleMath
+import com.driveos.service.CompatItem
+import com.driveos.service.SpeedAlertManager
+import com.driveos.service.Support
+import com.driveos.service.SystemInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+private enum class Tab(val label: String) {
+    ALERTS("Speed alerts"), MAP("Map & marker"), DISPLAY("Display"), VEHICLE("Vehicle"), COMPAT("Compatibility"), ABOUT("About")
+}
+
+@Composable
+fun SettingsScreen(s: AppSettings, modifier: Modifier, onDone: () -> Unit) {
+    var tab by rememberSaveable { mutableStateOf(Tab.ALERTS) }
+    Row(modifier.card().blockTouches()) {
+        Column(
+            Modifier.width(232.dp).fillMaxHeight().background(Color(0xFF101317)).padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            T("Settings", 20, weight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, bottom = 10.dp))
+            Tab.entries.forEach { t ->
+                Box(
+                    Modifier
+                        .fillMaxWidth().height(50.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (t == tab) Color(0xFF232A32) else Color.Transparent)
+                        .clickable { tab = t }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) { T(t.label, 15, weight = if (t == tab) FontWeight.SemiBold else FontWeight.Medium) }
+            }
+            Spacer(Modifier.weight(1f))
+            Btn("Done", Modifier.fillMaxWidth(), C.text, C.dock) { onDone() }
+        }
+        key(tab) {
+            Column(
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 20.dp),
+            ) {
+                T(tab.label, 22, weight = FontWeight.Bold)
+                when (tab) {
+                    Tab.ALERTS -> AlertsTab(s)
+                    Tab.MAP -> MapTab(s)
+                    Tab.DISPLAY -> DisplayTab(s)
+                    Tab.VEHICLE -> VehicleTab(s)
+                    Tab.COMPAT -> CompatTab()
+                    Tab.ABOUT -> AboutTab()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NumberSlider(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    // Drag locally, save once on release
+    var v by remember(value) { mutableIntStateOf(value) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Slider(
+            value = v.toFloat(),
+            onValueChange = { v = (it / 5).roundToInt() * 5 },
+            onValueChangeFinished = { onChange(v) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White, activeTrackColor = LocalAccent.current, inactiveTrackColor = Color(0xFF3A434D),
+            ),
+            modifier = Modifier.width(240.dp).semantics { contentDescription = label },
+        )
+        T("$v%", 14, modifier = Modifier.width(48.dp))
+    }
+}
+
+@Composable
+private fun Swatches(colors: List<Pair<String, Long>>, selected: Long, onPick: (Long) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        colors.forEach { (name, c) ->
+            Box(
+                Modifier
+                    .size(46.dp)
+                    .border(2.dp, if (c == selected) C.text else Color.Transparent, CircleShape)
+                    .padding(5.dp)
+                    .clip(CircleShape)
+                    .background(Color(c))
+                    .clickable { onPick(c) }
+                    .semantics { contentDescription = name + if (c == selected) ", selected" else "" },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlertsTab(s: AppSettings) {
+    val context = LocalContext.current
+    val tester = remember { SpeedAlertManager(context) }
+    DisposableEffect(Unit) { onDispose { tester.release() } }
+
+    SettingRow("Speed limit warning", "Plays a sound when you go over the limit") {
+        Toggle(s.speedWarn, "Speed limit warning") { on -> Prefs.update { it.copy(speedWarn = on) } }
+    }
+    SettingRow("Warn when over by (mph)", "You must stay over for 2 seconds first") {
+        Pills(listOf("0" to 0, "+3" to 3, "+5" to 5, "+10" to 10), s.tolerance) { v -> Prefs.update { it.copy(tolerance = v) } }
+    }
+    SettingRow("Sound") {
+        Pills(listOf("Beep" to "Beep", "Chime" to "Chime", "Voice" to "Voice"), s.sound) { v -> Prefs.update { it.copy(sound = v) } }
+    }
+    SettingRow("Repeat") {
+        Pills(listOf("Once" to 0, "10 s" to 10, "15 s" to 15, "30 s" to 30), s.repeatSec) { v -> Prefs.update { it.copy(repeatSec = v) } }
+    }
+    SettingRow("Warning volume") {
+        NumberSlider("Warning volume", s.warnVolume, 0..100) { v -> Prefs.update { it.copy(warnVolume = v) } }
+    }
+    SettingRow("Lower music during warning") {
+        Toggle(s.duck, "Lower music during warning") { on -> Prefs.update { it.copy(duck = on) } }
+    }
+    SettingRow("Show speed limit sign", "From OpenStreetMap. Tap the sign to set or correct a road's limit.") {
+        Toggle(s.showSign, "Show speed limit sign") { on -> Prefs.update { it.copy(showSign = on) } }
+    }
+    SettingRow("Test the warning", "Plays it now with your settings") {
+        Btn("Play") { tester.test(s) }
+    }
+}
+
+@Composable
+private fun MapTab(s: AppSettings) {
+    SettingRow("Marker shape") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Marker(s, Modifier.size(120.dp))
+            Pills(listOf("Car" to "Car", "Arrow" to "Arrow", "Dot" to "Dot"), s.markerShape) { v -> Prefs.update { it.copy(markerShape = v) } }
+        }
+    }
+    SettingRow("Marker color") {
+        Swatches(
+            listOf("Red" to 0xFFE5484D, "White" to 0xFFEDEEF0, "Silver" to 0xFF8B939C, "Black" to 0xFF2A3038, "Blue" to 0xFF3E8BFF, "Green" to 0xFF2FBF71, "Amber" to 0xFFF5A524),
+            s.markerColor,
+        ) { v -> Prefs.update { it.copy(markerColor = v) } }
+    }
+    SettingRow("Marker size") {
+        NumberSlider("Marker size", s.markerSize, 70..150) { v -> Prefs.update { it.copy(markerSize = v) } }
+    }
+    SettingRow("Map direction") {
+        Pills(listOf("Heading up" to true, "North up" to false), s.headingUp) { v -> Prefs.update { it.copy(headingUp = v) } }
+    }
+    SettingRow("Map theme", "Auto is dark from 6 PM to 7 AM") {
+        Pills(listOf("Day" to "Day", "Night" to "Night", "Auto" to "Auto"), s.mapTheme) { v -> Prefs.update { it.copy(mapTheme = v) } }
+    }
+    SettingRow("Zoom out with speed", "See farther ahead on the highway") {
+        Toggle(s.zoomWithSpeed, "Zoom out with speed") { on -> Prefs.update { it.copy(zoomWithSpeed = on) } }
+    }
+    SettingRow("Live traffic", if (s.tomtomKey.isBlank()) "Add a free TomTom key below first" else "Traffic by TomTom") {
+        Toggle(s.traffic, "Live traffic") { on -> Prefs.update { it.copy(traffic = on) } }
+    }
+    Field("TomTom API key (free at developer.tomtom.com)", s.tomtomKey, Modifier.padding(vertical = 14.dp)) { v ->
+        Prefs.update { it.copy(tomtomKey = v, traffic = v.isNotBlank()) }
+    }
+}
+
+@Composable
+private fun DisplayTab(s: AppSettings) {
+    val context = LocalContext.current
+    SettingRow("Full screen", "Hides the Android status and navigation bars") {
+        Toggle(s.fullScreen, "Full screen") { on -> Prefs.update { it.copy(fullScreen = on) } }
+    }
+    SettingRow("Status icons in top bar", "Phone, GPS and internet. Clock and weather always show.") {
+        Toggle(s.statusIcons, "Status icons") { on -> Prefs.update { it.copy(statusIcons = on) } }
+    }
+    SettingRow("Open on startup", "Pick DriveOS as the Home app") {
+        Btn("Choose Home app") { context.open(Intent(Settings.ACTION_HOME_SETTINGS)) }
+    }
+    SettingRow("Units", "Speed, distance and temperature") {
+        Pills(listOf("US" to false, "Metric" to true), s.metric) { v -> Prefs.update { it.copy(metric = v) } }
+    }
+    SettingRow("Clock") {
+        Pills(listOf("12 h" to false, "24 h" to true), s.clock24) { v -> Prefs.update { it.copy(clock24 = v) } }
+    }
+    SettingRow("Accent color") {
+        Swatches(
+            listOf("Blue" to 0xFF3E8BFF, "Green" to 0xFF2FBF71, "Amber" to 0xFFF5A524, "Coral" to 0xFFFF7A70),
+            s.accent,
+        ) { v -> Prefs.update { it.copy(accent = v) } }
+    }
+    SettingRow("Android settings", "Brightness, Wi-Fi and everything else") {
+        Btn("Open") { context.open(Intent(Settings.ACTION_SETTINGS)) }
+    }
+}
+
+@Composable
+private fun VehicleTab(s: AppSettings) {
+    val sum by TripsRepo.summary.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    fun number(v: String, min: Float, max: Float, use: (Float) -> Unit) {
+        val n = v.replace(",", "").toFloatOrNull()
+        if (n == null || n < min || n > max) context.toast("Enter a number from ${min.toInt()} to ${max.toInt()}") else use(n)
+    }
+    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Field("Vehicle", s.vehicleName) { v -> Prefs.update { it.copy(vehicleName = v) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Field("Fuel tank (gal)", s.tankGal.toString(), Modifier.weight(1f), numeric = true) { v ->
+                number(v, 1f, 100f) { n -> Prefs.update { it.copy(tankGal = n) } }
+            }
+            Field("Average mpg", s.mpg.toString(), Modifier.weight(1f), numeric = true) { v ->
+                number(v, 1f, 200f) { n -> Prefs.update { it.copy(mpg = n) } }
+            }
+        }
+        Field(
+            "Odometer (type what your dash shows now, in miles)",
+            VehicleMath.odometer(s, sum.totalMiles)?.roundToInt()?.toString() ?: "", numeric = true,
+        ) { v ->
+            number(v, 1f, 999_999f) { n ->
+                Prefs.update { it.copy(odometerBase = n, odometerBaseTotal = TripsRepo.totalMiles.toFloat()) }
+            }
+        }
+    }
+    SettingRow("Low fuel warning", "Range card turns amber under 40 mi") {
+        Toggle(s.lowFuelAlert, "Low fuel warning") { on -> Prefs.update { it.copy(lowFuelAlert = on) } }
+    }
+    SettingRow("Miles logged by DriveOS") { T(Fmt.dist(sum.totalMiles, s), 16, weight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun CompatTab() {
+    val context = LocalContext.current
+    val items by produceState<List<CompatItem>>(emptyList()) {
+        while (true) { value = withContext(Dispatchers.IO) { SystemInfo.scan(context) }; delay(5000) }
+    }
+    T("Live check of this head unit. Tap Fix where access is missing.", 13, C.dim)
+    items.forEach { i ->
+        SettingRow(i.name, i.note) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val fix = i.fix
+                if (i.status == Support.ACCESS && fix != null) Btn("Fix", height = 44.dp) { context.open(Intent(fix)) }
+                Chip(i.status)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(st: Support) {
+    val (bg, fg) = when (st) {
+        Support.OK, Support.CONNECTED -> Color(0xFF123322) to Color(0xFF7BE8AD)
+        Support.ACCESS, Support.LIMITED -> Color(0xFF3A2C10) to C.amber
+        Support.NO -> Color(0xFF3A1716) to Color(0xFFFF9F96)
+        Support.UNTESTED -> Color(0xFF252B32) to Color(0xFFC4CBD3)
+    }
+    T(
+        st.label, 13, fg, FontWeight.SemiBold,
+        Modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun AboutTab() {
+    SettingRow("DriveOS version") { T(BuildConfig.VERSION_NAME, 15) }
+    SettingRow("Android") { T("${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", 15) }
+    SettingRow("Map", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap") {}
+    SettingRow("Speed limits", "© OpenStreetMap contributors, through Overpass API") {}
+    SettingRow("Weather", "Open-Meteo.com, CC BY 4.0") {}
+    SettingRow("Traffic", "© TomTom") {}
+}

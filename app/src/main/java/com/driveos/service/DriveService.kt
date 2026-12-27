@@ -1,0 +1,185 @@
+package com.driveos.service
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.location.GnssStatus
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.driveos.MainActivity
+import com.driveos.R
+import com.driveos.data.DriveState
+import com.driveos.data.Fix
+import com.driveos.data.Prefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Runs the whole time the car is on: GPS, trip logging, speed limits, speed alerts, weather.
+ * Keeps working while Android Auto/CarPlay or another app is on screen.
+ */
+class DriveService : Service(), LocationListener {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var lm: LocationManager
+    private lateinit var alerts: SpeedAlertManager
+    private var gnssCallback: GnssStatus.Callback? = null
+    private var btReceiver: BroadcastReceiver? = null
+    private var weatherBusy = false
+
+    override fun onCreate() {
+        super.onCreate()
+        startAsForeground()
+        alerts = SpeedAlertManager(this)
+        lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        startLocation()
+        registerBluetoothWatch()
+        scope.launch {
+            while (isActive) {
+                maybeRefreshWeather()
+                delay(60_000)
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        TripTracker.finish()
+        try { lm.removeUpdates(this) } catch (_: Exception) {}
+        gnssCallback?.let { try { lm.unregisterGnssStatusCallback(it) } catch (_: Exception) {} }
+        btReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
+        alerts.release()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun startAsForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel("drive", "Driving", NotificationManager.IMPORTANCE_LOW)
+        )
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n: Notification = NotificationCompat.Builder(this, "drive")
+            .setSmallIcon(R.drawable.ic_stat_drive)
+            .setContentTitle("DriveOS is running")
+            .setContentText("GPS, trip log and speed alerts are on")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+        ServiceCompat.startForeground(this, 1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startLocation() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            DriveState.limitStatus.value = "Location permission needed"
+            return
+        }
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
+            DriveState.gpsEnabled.value = lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
+        } catch (e: Exception) {
+            DriveState.gpsEnabled.value = false
+        }
+        val cb = object : GnssStatus.Callback() {
+            override fun onSatelliteStatusChanged(status: GnssStatus) {
+                var used = 0
+                for (i in 0 until status.satelliteCount) if (status.usedInFix(i)) used++
+                DriveState.satellites.value = used
+            }
+        }
+        try {
+            lm.registerGnssStatusCallback(cb, Handler(Looper.getMainLooper()))
+            gnssCallback = cb
+        } catch (_: Exception) {}
+    }
+
+    override fun onLocationChanged(location: Location) {
+        val fix = Fix(
+            lat = location.latitude,
+            lon = location.longitude,
+            speedMps = if (location.hasSpeed()) location.speed else 0f,
+            bearing = location.bearing,
+            hasBearing = location.hasBearing(),
+            accuracy = if (location.hasAccuracy()) location.accuracy else 50f,
+            time = System.currentTimeMillis(),
+        )
+        DriveState.fix.value = fix
+        TripTracker.onFix(fix)
+        SpeedLimitRepo.onFix(fix, scope)
+        DriveState.overLimit.value = alerts.update(
+            mph = fix.mph,
+            limit = DriveState.speedLimitMph.value,
+            s = Prefs.settings.value,
+            muted = DriveState.alertsMuted.value,
+        )
+    }
+
+    // Older Android versions call these, so they must exist
+    override fun onProviderEnabled(provider: String) { DriveState.gpsEnabled.value = true }
+    override fun onProviderDisabled(provider: String) { DriveState.gpsEnabled.value = false }
+    @Deprecated("Deprecated in Java")
+    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+
+    private suspend fun maybeRefreshWeather() {
+        val f = DriveState.fix.value ?: return
+        val w = DriveState.weather.value
+        val stale = w == null || System.currentTimeMillis() - w.updatedAt > 15 * 60_000 ||
+            Math.abs(w.lat - f.lat) + Math.abs(w.lon - f.lon) > 0.2
+        if (!stale || weatherBusy) return
+        weatherBusy = true
+        try {
+            DriveState.weather.value = withContext(Dispatchers.IO) { WeatherRepo.fetch(f.lat, f.lon) }
+        } catch (_: Exception) {
+            // keep the last forecast, try again next minute
+        } finally {
+            weatherBusy = false
+        }
+    }
+
+    /** When a phone connects, optionally pull DriveOS back if Android Auto/CarPlay opened by itself. */
+    private fun registerBluetoothWatch() {
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (Prefs.settings.value.returnGuard) ProjectionGuard.watch(applicationContext, scope)
+            }
+        }
+        try {
+            ContextCompat.registerReceiver(
+                this, r, IntentFilter(BluetoothDevice.ACTION_ACL_CONNECTED), ContextCompat.RECEIVER_EXPORTED
+            )
+            btReceiver = r
+        } catch (_: Exception) {}
+    }
+}

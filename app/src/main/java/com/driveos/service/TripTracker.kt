@@ -1,0 +1,95 @@
+package com.driveos.service
+
+import android.location.Location
+import com.driveos.data.Fix
+import com.driveos.data.TripsRepo
+
+/**
+ * Turns GPS fixes into trips.
+ * A trip starts above 5 mph and ends after 3 minutes stopped or when the service stops.
+ * GPS jitter while parked and impossible jumps are thrown away.
+ */
+object TripTracker {
+    private const val START_MPH = 5f
+    private const val STOP_AFTER_MS = 3 * 60_000L
+    private const val SAVE_EVERY_MS = 15_000L
+    private const val MIN_TRIP_MILES = 0.1
+
+    private var tripId = -1L
+    private var tripMiles = 0.0
+    private var maxMph = 0f
+    private var movingMs = 0L
+    private var last: Fix? = null
+    private var stillSince = 0L
+    private var lastSave = 0L
+
+    val active: Boolean get() = tripId >= 0
+
+    fun onFix(f: Fix) {
+        if (f.accuracy > 35f) return
+        val now = f.time
+        val prev = last
+        last = f
+
+        if (prev != null) {
+            val dtMs = now - prev.time
+            if (dtMs <= 0) return
+            if (dtMs > STOP_AFTER_MS) {
+                if (tripId >= 0) endTrip(prev.time)
+                stillSince = 0L
+                return
+            }
+            val out = FloatArray(1)
+            Location.distanceBetween(prev.lat, prev.lon, f.lat, f.lon, out)
+            val meters = out[0].toDouble()
+            val impliedMps = meters / (dtMs / 1000.0)
+            val moving = f.speedMps > 1.0f
+            val plausible = impliedMps < 70.0 && dtMs < 60_000
+
+            if (moving && plausible && meters > 0.5) {
+                if (tripId < 0 && f.mph >= START_MPH) startTrip(now)
+                if (tripId >= 0) {
+                    val miles = meters / 1609.344
+                    tripMiles += miles
+                    TripsRepo.addMiles(miles)
+                    movingMs += dtMs
+                    if (f.mph > maxMph) maxMph = f.mph
+                }
+            }
+        }
+
+        if (f.speedMps > 1.0f) stillSince = 0L else if (stillSince == 0L) stillSince = now
+
+        if (tripId >= 0) {
+            if (stillSince > 0 && now - stillSince > STOP_AFTER_MS) endTrip(now)
+            else if (now - lastSave > SAVE_EVERY_MS) save(now)
+        }
+    }
+
+    fun finish() {
+        if (tripId >= 0) endTrip(System.currentTimeMillis())
+        TripsRepo.flushTotal()
+    }
+
+    private fun startTrip(now: Long) {
+        tripId = TripsRepo.insert(now)
+        tripMiles = 0.0
+        maxMph = 0f
+        movingMs = 0L
+        lastSave = now
+    }
+
+    private fun save(now: Long) {
+        TripsRepo.update(tripId, now, tripMiles, maxMph.toDouble(), movingMs / 1000)
+        lastSave = now
+        TripsRepo.refresh()
+    }
+
+    private fun endTrip(now: Long) {
+        if (tripMiles < MIN_TRIP_MILES) TripsRepo.delete(tripId)
+        else TripsRepo.update(tripId, now, tripMiles, maxMph.toDouble(), movingMs / 1000)
+        tripId = -1
+        TripsRepo.flushTotal()
+        TripsRepo.refresh()
+    }
+}
