@@ -175,8 +175,18 @@ object VehicleMath {
 
     fun milesSinceFill(s: AppSettings, total: Double): Double = (total - s.fillTotal.coerceAtLeast(0f)).coerceAtLeast(0.0)
 
-    fun rangeMiles(s: AppSettings, total: Double): Double =
-        (s.tankGal * s.mpg - milesSinceFill(s, total)).coerceAtLeast(0.0)
+    // Older installs only recorded mileage at a full tank.
+    fun rangeMiles(s: AppSettings, total: Double): Double {
+        val gallons = if (s.fuelGal < 0f) s.tankGal else s.fuelGal.coerceAtMost(s.tankGal)
+        return (gallons * s.mpg - milesSinceFill(s, total)).coerceAtLeast(0.0)
+    }
+
+    fun recordFuel(s: AppSettings, total: Double, gallons: Float) = s.copy(
+        previousFillTotal = s.fillTotal,
+        previousFuelGal = s.fuelGal,
+        fillTotal = total.toFloat(),
+        fuelGal = gallons.coerceIn(0f, s.tankGal),
+    )
 
     fun gallonsLeft(s: AppSettings, total: Double): Double =
         if (s.mpg <= 0f) 0.0 else rangeMiles(s, total) / s.mpg

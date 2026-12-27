@@ -44,7 +44,10 @@ data class AppSettings(
     val mpg: Float = 29f,
     val odometerBase: Float = 0f,       // dash reading the user entered
     val odometerBaseTotal: Float = 0f,  // logged miles at the moment they entered it
-    val fillTotal: Float = -1f,         // logged miles at last fill-up, -1 = never set
+    val previousFillTotal: Float = -1f,
+    val previousFuelGal: Float = -1f,
+    val fuelGal: Float = -1f,
+    val fillTotal: Float = -1f,         // logged miles at fuel reading, -1 = never set
     val lowFuelAlert: Boolean = true,
     val showRange: Boolean = true,      // miles left on the dashboard
     val showMpg: Boolean = true,        // the car's mpg on the dashboard
@@ -144,6 +147,9 @@ object Prefs {
             mpg = sp.getFloat("mpg", d.mpg),
             odometerBase = sp.getFloat("odometerBase", d.odometerBase),
             odometerBaseTotal = sp.getFloat("odometerBaseTotal", d.odometerBaseTotal),
+            previousFillTotal = sp.getFloat("previousFillTotal", d.previousFillTotal),
+            previousFuelGal = sp.getFloat("previousFuelGal", d.previousFuelGal),
+            fuelGal = sp.getFloat("fuelGal", d.fuelGal),
             fillTotal = sp.getFloat("fillTotal", d.fillTotal),
             lowFuelAlert = me.getBoolean("lowFuelAlert", d.lowFuelAlert),
             showRange = me.getBoolean("showRange", d.showRange),
@@ -197,6 +203,9 @@ object Prefs {
             .putFloat("mpg", s.mpg)
             .putFloat("odometerBase", s.odometerBase)
             .putFloat("odometerBaseTotal", s.odometerBaseTotal)
+            .putFloat("previousFillTotal", s.previousFillTotal)
+            .putFloat("previousFuelGal", s.previousFuelGal)
+            .putFloat("fuelGal", s.fuelGal)
             .putFloat("fillTotal", s.fillTotal)
             .putString("projectionPackage", s.projectionPackage)
             .putBoolean("returnGuard", s.returnGuard)
