@@ -17,6 +17,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextFieldDefaults
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -65,6 +67,7 @@ import com.driveos.data.Prefs
 import com.driveos.data.TripsRepo
 import com.driveos.data.VehicleMath
 import com.driveos.service.AppEntry
+import com.driveos.service.BitChordBridge
 import com.driveos.service.MediaRepo
 import com.driveos.service.SystemInfo
 import com.driveos.service.WeatherRepo
@@ -96,6 +99,7 @@ fun MusicPanel() {
     val np by MediaRepo.nowPlaying.collectAsStateWithLifecycle()
     val access by MediaRepo.hasAccess.collectAsStateWithLifecycle()
     val n = np
+    var bitChordQuery by rememberSaveable { mutableStateOf("") }
 
     // Keep checking while this is on screen, so access counts the moment it's given
     LaunchedEffect(Unit) { while (true) { MediaRepo.start(context.applicationContext); delay(if (MediaRepo.hasAccess.value) 5000 else 1000) } }
@@ -158,6 +162,32 @@ fun MusicPanel() {
                 Brush.verticalGradient(0f to Color.Transparent, 0.32f to base.copy(alpha = 0.05f), 0.6f to base.copy(alpha = 0.93f), 0.7f to base),
             ),
         )
+        if (BitChordBridge.isInstalled(context)) {
+            Row(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(18.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xB20B1016)).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = bitChordQuery,
+                    onValueChange = { bitChordQuery = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { T("Search BitChord", 14, C.dim) },
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedTextColor = C.text,
+                        unfocusedTextColor = C.text,
+                        cursorColor = LocalAccent.current,
+                        focusedIndicatorColor = LocalAccent.current,
+                        unfocusedIndicatorColor = Color(0x406E7A86),
+                    ),
+                )
+                Spacer(Modifier.width(8.dp))
+                Btn("Play", height = 44.dp) { BitChordBridge.search(context, bitChordQuery) }
+            }
+        }
         Column(
             Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
