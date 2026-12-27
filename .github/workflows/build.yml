@@ -40,6 +40,6 @@ jobs:
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk DriveOS.apk
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest DriveOS.apk --target "$GITHUB_SHA" --latest \
+          gh release create latest DriveOS.apk app/src/main/assets/whatsnew.json --target "$GITHUB_SHA" --latest \
             --title "DriveOS (newest build)" \
             --notes "Download DriveOS.apk below, copy it to the head unit and open it. Built from ${GITHUB_SHA::7}."

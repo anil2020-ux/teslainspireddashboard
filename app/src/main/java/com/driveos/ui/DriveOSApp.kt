@@ -1,5 +1,8 @@
 package com.driveos.ui
 
+import com.driveos.service.Updater
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.driveos.data.Drivers
 import androidx.compose.runtime.LaunchedEffect
 import com.driveos.service.NavRepo
@@ -118,24 +121,32 @@ private fun Home(s: AppSettings) {
     var askLimit by remember { mutableStateOf(false) }
 
     // A launcher never closes on Back
+    val nav by NavRepo.nav.collectAsStateWithLifecycle()
     val asking by Drivers.asking.collectAsStateWithLifecycle()
     BackHandler(true) { if (asking) Drivers.asking.value = false else if (askLimit) askLimit = false else screen = Screen.MUSIC }
 
     Box(Modifier.fillMaxSize()) {
-        MapLayer(s, panelOpen = screen != Screen.MAP)
+        MapLayer(s, panelOpen = screen != Screen.MAP, leftDp = if (nav != null) 452 else 300)
 
         TopBar(s, Modifier.align(Alignment.TopStart)) { screen = it }
 
         AnimatedVisibility(screen != Screen.SETTINGS, enter = fadeIn(tween(220)), exit = fadeOut(tween(160))) {
             Box(Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.padding(start = 16.dp, top = 64.dp).width(276.dp),
+                    Modifier.padding(start = 16.dp, top = 64.dp).width(if (nav != null) 420.dp else 276.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    DriveCard(s) { askLimit = true }
-                    if (s.showRange || s.showMpg) GasCard(s)
+                    // Directions take over the left side while driving a route
+                    val n = nav
+                    if (n != null) {
+                        NavGuide(n, s, Modifier.fillMaxWidth())
+                        SpeedStrip(s) { askLimit = true }
+                    } else {
+                        DriveCard(s) { askLimit = true }
+                        if (s.showRange || s.showMpg) GasCard(s)
+                    }
                 }
-                MapButtons(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp))
+                MapButtons(Modifier.align(Alignment.BottomStart).padding(start = if (nav != null) 452.dp else 16.dp, bottom = if (nav != null) 118.dp else 96.dp))
                 MapCredit(
                     s,
                     Modifier
@@ -206,10 +217,6 @@ private fun Home(s: AppSettings) {
 
         Dock(screen, Modifier.align(Alignment.BottomStart)) { screen = it }
 
-        val nav by NavRepo.nav.collectAsStateWithLifecycle()
-        nav?.let { n ->
-            if (screen != Screen.SETTINGS) NavCard(n, s, Modifier.padding(start = 308.dp, top = 64.dp).width(520.dp))
-        }
         val call by PhoneRepo.call.collectAsStateWithLifecycle()
         call?.let { CallCard(it, Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 64.dp, bottom = 94.dp).width(420.dp).fillMaxHeight()) }
         val dial by PhoneRepo.dialRequest.collectAsStateWithLifecycle()
@@ -218,6 +225,11 @@ private fun Home(s: AppSettings) {
         if (askLimit) LimitPicker(s) { askLimit = false }
 
         AnimatedVisibility(asking && call == null, enter = fadeIn(tween(200)), exit = fadeOut(tween(350))) { DriverPicker() }
+
+        // Never cover the map with an update while the car is moving
+        val updating by Updater.showing.collectAsStateWithLifecycle()
+        val moving by remember { DriveState.fix.map { (it?.mph ?: 0f) > 5f }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+        AnimatedVisibility(updating && !asking && !moving && call == null, enter = fadeIn(tween(220)), exit = fadeOut(tween(200))) { UpdateDialog() }
     }
 }
 
@@ -322,6 +334,22 @@ private fun DriveCard(s: AppSettings, onSetLimit: () -> Unit) {
         InfoRow("Road", road ?: "--")
         InfoRow("Heading", if (f != null && f.hasBearing) WeatherRepo.compass(f.bearing) else "--")
         InfoRow("GPS accuracy", if (f == null) "Searching" else "±${f.accuracy.roundToInt()} m")
+    }
+}
+
+/** Small speed card that fits under the directions. */
+@Composable
+private fun SpeedStrip(s: AppSettings, onSetLimit: () -> Unit) {
+    val fix by DriveState.fix.collectAsStateWithLifecycle()
+    val limit by DriveState.speedLimitMph.collectAsStateWithLifecycle()
+    val over by DriveState.overLimit.collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth().card().background(if (over) Color(0x99531A16) else Color.Transparent).blockTouches().padding(start = 22.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        T(fix?.let { Fmt.speed(it.mph, s) } ?: "--", 58, if (over) C.red else C.text, FontWeight.SemiBold)
+        T(Fmt.speedUnit(s), 17, C.dim, modifier = Modifier.padding(start = 10.dp).weight(1f))
+        if (s.showSign) LimitSign(limit, over, s, onSetLimit)
     }
 }
 

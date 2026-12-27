@@ -14,6 +14,8 @@ alerts, mileage log, music, phone, weather, and Android Auto/CarPlay on demand.
 - `data/` settings, live state, trip database
 - `ui/` map, panels, settings. Laid out for 1280x720 and scaled to the screen.
 
+Every new version needs a new first entry in `app/src/main/assets/whatsnew.json`: it sets the version number and the "what's new" list in the app.
+
 Map: OpenFreeMap © OpenMapTiles Data from OpenStreetMap. Weather: Open-Meteo.com (CC BY 4.0).
 
 `app/debug.keystore` is a throwaway test key so new builds install over old ones. Don't use it for a store release.

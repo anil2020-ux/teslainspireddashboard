@@ -4,6 +4,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// The first entry in whatsnew.json is this version. The update screen reads the same file.
+@Suppress("UNCHECKED_CAST")
+val newest = (groovy.json.JsonSlurper().parse(file("src/main/assets/whatsnew.json")) as List<Map<String, Any>>).first()
+// Only for testing the updater: an "old" build that looks for updates at this address
+val testUpdate = findProperty("testUpdate") as String?
+
 android {
     namespace = "com.driveos"
     compileSdk = 35
@@ -13,8 +19,10 @@ android {
         minSdk = 26
         // Android 9 on purpose: newer targets lose the right to switch and join Wi-Fi inside the app
         targetSdk = 28
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = if (testUpdate != null) 1 else newest["code"] as Int
+        versionName = if (testUpdate != null) "0.1.0" else newest["name"] as String
+        buildConfigField("String", "UPDATE_URL", "\"${testUpdate ?: "https://github.com/anil2020-ux/teslainspireddashboard/releases/download/latest"}\"")
+        manifestPlaceholders["cleartext"] = testUpdate != null
     }
 
     // Same key on every build, so a new APK installs over the old one and keeps the trip log

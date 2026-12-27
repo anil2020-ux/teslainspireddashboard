@@ -1,5 +1,10 @@
 package com.driveos.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -54,37 +59,62 @@ private fun turnIcon(t: Turn): ImageVector = when (t) {
 
 private fun minutes(sec: Double): String = (sec / 60).roundToInt().coerceAtLeast(1).let { if (it >= 60) "${it / 60} h ${it % 60} min" else "$it min" }
 
-/** Next turn, over the map. */
+/** Big directions down the left side: this turn, the one after, then arrival. */
 @Composable
-fun NavCard(n: NavState, s: AppSettings, modifier: Modifier) {
-    Row(
-        modifier.card().blockTouches().padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        val step = n.route?.steps?.getOrNull(n.stepIndex)
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(LocalAccent.current), contentAlignment = Alignment.Center) {
-            Glyph(turnIcon(if (n.arrived) Turn.ARRIVE else step?.turn ?: Turn.STRAIGHT), 38.dp, C.onAccent)
-        }
-        Column(Modifier.weight(1f)) {
-            if (step == null) {
-                T(n.error ?: "Finding the best route", 18, weight = FontWeight.SemiBold)
-                T(n.dest.name, 15, C.dim, maxLines = 1)
-            } else if (n.arrived) {
-                T("You've arrived", 24, weight = FontWeight.SemiBold)
-                T(n.dest.name, 15, C.dim, maxLines = 1)
-            } else {
-                T(NavRepo.distanceText(n.toNextM, s), 28, weight = FontWeight.SemiBold)
-                T(step.text, 16, maxLines = 2)
-                val eta = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date(System.currentTimeMillis() + (n.remainSec * 1000).toLong()))
-                val traffic = when {
-                    n.route.live && n.route.delaySec >= 60 -> " · ${n.route.delaySec / 60} min traffic"
-                    n.route.live -> " · live traffic"
-                    else -> ""
+fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
+    val steps = n.route?.steps
+    val step = steps?.getOrNull(n.stepIndex)
+    val soon = step != null && !n.arrived && n.toNextM < 150
+    val accent = LocalAccent.current
+    // The card turns blue when it's time to turn
+    val fill by animateColorAsState(if (soon) lerp(accent, Color.Black, 0.35f) else Color.Transparent, tween(350), label = "soon")
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().card().background(fill).blockTouches()) {
+            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (step == null) {
+                    T(n.error ?: "Finding the best route", 28, weight = FontWeight.SemiBold)
+                    T(n.dest.name, 20, C.dim, maxLines = 2)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Box(
+                            Modifier.size(112.dp).clip(RoundedCornerShape(30.dp)).background(if (soon) Color.White else accent),
+                            contentAlignment = Alignment.Center,
+                        ) { Glyph(turnIcon(if (n.arrived) Turn.ARRIVE else step.turn), 76.dp, C.onAccent) }
+                        T(if (n.arrived) "Here" else NavRepo.distanceText(n.toNextM, s), 52, weight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    T(if (n.arrived) "You've arrived at ${n.dest.name}" else step.text, 28, weight = FontWeight.SemiBold, maxLines = 2)
                 }
-                T("${minutes(n.remainSec)} · ${NavRepo.distanceText(n.remainM, s)} · arrive $eta$traffic", 14, C.dim, maxLines = 1)
+            }
+            val then = steps?.getOrNull(n.stepIndex + 1)
+            if (then != null && !n.arrived) Row(
+                Modifier.fillMaxWidth().background(Color(0x40000000)).padding(horizontal = 22.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                T("Then", 17, C.dim)
+                Glyph(turnIcon(then.turn), 26.dp)
+                T(then.text, 17, modifier = Modifier.weight(1f), maxLines = 1)
             }
         }
-        Btn("End") { NavRepo.stop() }
+        Row(
+            Modifier.fillMaxWidth().card().blockTouches().padding(start = 22.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                if (n.route != null) {
+                    val eta = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date(System.currentTimeMillis() + (n.remainSec * 1000).toLong()))
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        T(minutes(n.remainSec), 28, C.green, FontWeight.SemiBold, maxLines = 1)
+                        T("$eta", 20, modifier = Modifier.padding(bottom = 2.dp), maxLines = 1)
+                    }
+                    T(NavRepo.distanceText(n.remainM, s) + when {
+                        n.route.live && n.route.delaySec >= 60 -> " · ${n.route.delaySec / 60} min of traffic"
+                        n.route.live -> " · live traffic"
+                        else -> " · no live traffic"
+                    }, 15, C.dim, maxLines = 1)
+                }
+            }
+            Btn("End", Modifier.width(92.dp), Color(0xFFB3322F), height = 60.dp) { NavRepo.stop() }
+        }
     }
 }
 

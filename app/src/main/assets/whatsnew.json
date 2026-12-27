@@ -1,0 +1,27 @@
+[
+  {
+    "code": 4, "name": "0.4.0",
+    "features": [
+      "Big, easy-to-read directions with the next turn, the one after it, and your arrival time",
+      "DriveOS checks for updates when you open it and lists what's new",
+      "Install updates without leaving the app"
+    ]
+  },
+  {
+    "code": 3, "name": "0.3.0",
+    "features": [
+      "Driver profiles: everyone keeps their own volume, map and settings",
+      "New dark map with three looks to pick from",
+      "Search suggestions while you type",
+      "Arrival times with live traffic when you add a TomTom key"
+    ]
+  },
+  {
+    "code": 2, "name": "0.2.0",
+    "features": [
+      "Search and turn-by-turn directions on the DriveOS map",
+      "Bluetooth, Wi-Fi and calls inside DriveOS",
+      "Softer speed warning sounds"
+    ]
+  }
+]

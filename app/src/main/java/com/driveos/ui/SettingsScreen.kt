@@ -1,5 +1,6 @@
 package com.driveos.ui
 
+import com.driveos.service.Updater
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import com.driveos.service.NavRepo
@@ -349,13 +350,18 @@ private fun Chip(st: Support) {
 
 @Composable
 private fun AboutTab() {
-    SettingRow("DriveOS version") { T(BuildConfig.VERSION_NAME, 15) }
+    val context = LocalContext.current
+    val status by Updater.status.collectAsStateWithLifecycle()
+    SettingRow("DriveOS ${BuildConfig.VERSION_NAME}", status) { Btn("Check for updates") { Updater.check(asked = true) } }
+    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        T("What's new", 16)
+        FeatureList(remember { Updater.history(context) })
+    }
     SettingRow("Android") { T("${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", 15) }
     SettingRow("Map", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap") {}
     SettingRow("Speed limits", "© OpenStreetMap contributors, through Overpass API") {}
     SettingRow("Weather", "Open-Meteo.com, CC BY 4.0") {}
     SettingRow("Search and routes", "Photon by Komoot, OSRM on the FOSSGIS server, © OpenStreetMap contributors") {}
     SettingRow("Traffic", "© TomTom") {}
-    val context = LocalContext.current
     SettingRow("Android settings", "Leaves DriveOS") { Btn("Open") { context.open(Intent(Settings.ACTION_SETTINGS)) } }
 }

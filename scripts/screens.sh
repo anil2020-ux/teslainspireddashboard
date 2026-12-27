@@ -20,17 +20,27 @@ rt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int($W-($1)*k), int(($2)*k)
 lt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int(($2)*k))"); }
 dt 58 40; rt 260 145; adb shell input text "zilk"; sleep 4; shot suggestions
 rt 226 175; sleep 12; shot route
-dt 730 40; lt 132 199; shot drivers
-lt 600 262; adb shell input text "Sam"; adb shell input keyevent 66; sleep 2; adb shell input keyevent 111; sleep 1; shot drivers-added
+dt 394 40; shot route-music
+dt 730 40; lt 132 469; shot about
+# Updater: install an old test build that looks for updates on this machine, and update it for real
 pkill -f "emu geo fix" || true; kill %1 2>/dev/null || true; wait 2>/dev/null
-park() { for i in 1 2 3; do adb emu geo fix -97.7431 30.2672 150 9 0 >/dev/null; sleep 1; done; }
-restart() { park; adb shell am force-stop com.driveos; adb shell am start -W -n com.driveos/.MainActivity; sleep 7; }
-# Car start: Sam picks himself, then chooses the Ocean map and turns the volume up
-restart; shot picker
-adb shell input tap $((W*58/100)) $((H/2)); sleep 5
-dt 730 40; lt 132 253; rt 101 160; rt 40 660; for i in 1 2 3; do rt 48 $((720-40)); done; dt 142 40; shot sam
-# Next car start: the owner's own map and volume must come back
-restart; adb shell input tap $((W*42/100)) $((H/2)); sleep 8; shot owner-again
+mkdir -p serve && cp app/build/outputs/apk/debug/app-debug.apk serve/DriveOS.apk && cp app/src/main/assets/whatsnew.json serve/
+(cd serve && python3 -m http.server 8000 >/dev/null 2>&1) &
+adb uninstall com.driveos; adb install -g old.apk; adb shell appops set com.driveos REQUEST_INSTALL_PACKAGES allow
+for i in 1 2 3; do adb emu geo fix -97.7431 30.2672 150 9 0 >/dev/null; sleep 1; done
+adb shell dumpsys package com.driveos | grep versionName > shots/versions.txt
+adb shell am start -W -n com.driveos/.MainActivity; sleep 12; shot update
+read X Y < <(adb exec-out uiautomator dump /dev/tty 2>/dev/null | python3 -c "
+import re,sys
+m=re.search(r'text=\"Update now\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(0,0)")
+echo "update button at $X $Y" >> shots/versions.txt
+adb shell input tap $X $Y; sleep 15; shot update-install
+read X Y < <(adb exec-out uiautomator dump /dev/tty 2>/dev/null | python3 -c "
+import re,sys
+m=re.search(r'text=\"(?:UPDATE|Update|INSTALL|Install)\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(0,0)")
+echo "android button at $X $Y" >> shots/versions.txt
+adb shell input tap $X $Y; sleep 20
+adb shell dumpsys package com.driveos | grep versionName >> shots/versions.txt
 adb logcat -d -t 400 AndroidRuntime:E Mbgl:I System.err:W '*:S' > shots/log.txt
 adb shell pidof com.driveos >> shots/log.txt || echo "APP NOT RUNNING" >> shots/log.txt
 true

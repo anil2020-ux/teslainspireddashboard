@@ -1,5 +1,6 @@
 package com.driveos
 
+import com.driveos.service.Updater
 import com.driveos.data.Drivers
 import com.driveos.service.PhoneRepo
 import android.Manifest
@@ -73,6 +74,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.resume(this)
+        Updater.check()
         startDriveService()
         MediaRepo.start(applicationContext)
         TripsRepo.refresh()

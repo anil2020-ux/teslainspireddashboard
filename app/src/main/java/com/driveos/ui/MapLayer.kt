@@ -77,7 +77,7 @@ fun trafficOn(s: AppSettings) = s.traffic && s.tomtomKey.isNotBlank()
 
 /** Full-screen live map with the car on it. [panelOpen] keeps the car clear of the right panel. */
 @Composable
-fun MapLayer(s: AppSettings, panelOpen: Boolean) {
+fun MapLayer(s: AppSettings, panelOpen: Boolean, leftDp: Int = 300) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -192,7 +192,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
     }
 
     // Move with the car
-    LaunchedEffect(map, fix, follow, panelOpen, s.headingUp, s.zoomWithSpeed, s.mapZoom) {
+    LaunchedEffect(map, fix, follow, panelOpen, leftDp, s.headingUp, s.zoomWithSpeed, s.mapZoom) {
         val m = map ?: return@LaunchedEffect
         val f = fix ?: return@LaunchedEffect
         if (f.hasBearing && f.speedMps > 1f) lastBearing[0] = f.bearing
@@ -200,7 +200,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean) {
 
         val zoom = s.mapZoom + if (s.zoomWithSpeed) 17.6 - (f.mph / 75f).coerceIn(0f, 1f) * 1.8 else 17.0
         val pad = with(density) {
-            doubleArrayOf(300.dp.toPx().toDouble(), 260.dp.toPx().toDouble(), (if (panelOpen) 440.dp else 0.dp).toPx().toDouble(), 80.dp.toPx().toDouble())
+            doubleArrayOf(leftDp.dp.toPx().toDouble(), 260.dp.toPx().toDouble(), (if (panelOpen) 440.dp else 0.dp).toPx().toDouble(), 80.dp.toPx().toDouble())
         }
         val pos = CameraPosition.Builder()
             .target(LatLng(f.lat, f.lon))
