@@ -3,9 +3,10 @@
 import json, os
 
 # The default: neutral charcoal, quiet roads, few names
-MIDNIGHT = dict(bg="#17181A", block="#1A1B1D", park="#1B2420", water="#14202C", bld="#232528",
-             minor="#34373B", major="#50545A", mway="#6C727A", case="#121315", path="#25272A", rail="#292B2F",
-             text="#D9DCE0", dim="#8E949C", halo="#141517", quiet=True)
+# The default: deep navy with clear slate roads
+MIDNIGHT = dict(bg="#1B3554", block="#1E3A5B", park="#17474F", water="#0E2A47", bld="#2A4668",
+             minor="#46608A", major="#6079A6", mway="#7E98C4", case="#132A45", path="#2B4A6E", rail="#2F4C6C",
+             text="#F2F6FC", dim="#C3D2E8", halo="#10233B")
 GRAPHITE = dict(bg="#2A2D32", block="#2E3136", park="#2E3B34", water="#24384A", bld="#383C42",
              minor="#4B5057", major="#6C737D", mway="#8D95A1", case="#212328", path="#3A3E44", rail="#3E4249",
              text="#F0F2F4", dim="#B4BAC2", halo="#24262A", quiet=True)
@@ -76,6 +77,7 @@ def style(c):
             label("street-name", "transportation_name", cls(["minor"]), road_size, c["dim"], line=True, minzoom=16 if quiet else 15),
             label("major-name", "transportation_name", cls(MAJOR + ["motorway"]), ["interpolate", ["linear"], ["zoom"], 11, 12, 16, 17, 18, 20], c["text"], "Noto Sans Bold", True, 11),
             label("water-name", "water_name", ["has", "name"], 14, c["dim"], "Noto Sans Italic", minzoom=9),
+            label("poi-name", "poi", ["match", ["get", "class"], ["fuel", "bank", "fast_food", "grocery"], True, False], 13, "#A9B8FF", "Noto Sans Bold", minzoom=15.5, **{"text-max-width": 9, "text-padding": 12}),
             label("area-name", "place", cls(["suburb", "neighbourhood", "village"]), 15, c["dim"], minzoom=11, **{"text-max-width": 8}),
             label("town-name", "place", cls(["town"]), 17, c["text"], "Noto Sans Bold", minzoom=7),
             label("city-name", "place", cls(["city"]), 21, c["text"], "Noto Sans Bold", minzoom=4),

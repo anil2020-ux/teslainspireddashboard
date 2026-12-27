@@ -78,7 +78,7 @@ fun trafficOn(s: AppSettings) = s.traffic && s.tomtomKey.isNotBlank()
 
 /** Full-screen live map with the car on it. [panelOpen] keeps the car clear of the right panel. */
 @Composable
-fun MapLayer(s: AppSettings, panelOpen: Boolean, leftDp: Int = 300) {
+fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -124,7 +124,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, leftDp: Int = 300) {
         val p = m.projection.toScreenLocation(at)
         MapUi.markerPx.value = Offset(p.x, p.y)
         MapUi.markerRotation.value =
-            if (following && com.driveos.data.Prefs.settings.value.headingUp) 0f
+            if (following && (com.driveos.data.Prefs.settings.value.headingUp || NavRepo.nav.value != null)) 0f
             else lastBearing[0] - cam.bearing.toFloat()
     }
 
@@ -161,7 +161,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, leftDp: Int = 300) {
         )
         m.setStyle(Style.Builder().fromUri(if (night) nightStyle(s.nightLook) else DAY_STYLE)) { style ->
             if (traffic) {
-                val url = "https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${s.tomtomKey}"
+                val url = "https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/{z}/{x}/{y}.png?key=${s.tomtomKey}"
                 style.addSource(RasterSource("traffic", TileSet("2.1.0", url), 256))
                 val layer = RasterLayer("traffic", "traffic").withProperties(PropertyFactory.rasterOpacity(0.85f))
                 val labels = style.layers.firstOrNull { it is SymbolLayer }
@@ -173,7 +173,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, leftDp: Int = 300) {
             // Above street names, so a name never hides the blue line. City names stay on top.
             val top = style.layers.firstOrNull { it.id == "water-name" }?.id
             listOf(
-                line("route-case", 0xFFFFFFFF.toInt(), 1.75f), line("route-line", s.accent.toInt(), 1.35f),
+                line("route-case", 0xFF0A4FA8.toInt(), 1.9f), line("route-line", 0xFF22D3FF.toInt(), 1.35f),
                 CircleLayer("turn", "turn").withProperties(
                     PropertyFactory.circleRadius(11f), PropertyFactory.circleColor(0xFFFFFFFF.toInt()),
                     PropertyFactory.circleStrokeColor(0xFF0B1F3D.toInt()), PropertyFactory.circleStrokeWidth(4f),
@@ -208,7 +208,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, leftDp: Int = 300) {
     }
 
     // Move with the car
-    LaunchedEffect(map, fix, route, follow, panelOpen, leftDp, s.headingUp, s.zoomWithSpeed, s.mapZoom) {
+    LaunchedEffect(map, fix, route, follow, panelOpen, navigating, s.headingUp, s.zoomWithSpeed, s.mapZoom) {
         val m = map ?: return@LaunchedEffect
         val f = fix ?: return@LaunchedEffect
         if (f.hasBearing && f.speedMps > 1f) lastBearing[0] = f.bearing
@@ -221,15 +221,22 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, leftDp: Int = 300) {
         }
         if (!follow) { updateMarker(m); return@LaunchedEffect }
 
-        val zoom = s.mapZoom + if (s.zoomWithSpeed) 17.6 - (f.mph / 75f).coerceIn(0f, 1f) * 1.8 else 17.0
+        // With a route: close in, facing the way you drive, car low in the middle so the road ahead fills the screen
+        val speed = if (s.zoomWithSpeed) (f.mph / 75f).coerceIn(0f, 1f).toDouble() else 0.0
+        val zoom = if (navigating) 18.0 + s.mapZoom.coerceIn(-1f, 1f) - speed * 1.6 else 17.0 + s.mapZoom.coerceIn(-2f, 2f) + if (s.zoomWithSpeed) 0.6 - speed * 1.8 else 0.0
+        val headingUp = s.headingUp || navigating
+        val left = if (!navigating) 300 else if (panelOpen) 200 else 0
         val pad = with(density) {
-            doubleArrayOf(leftDp.dp.toPx().toDouble(), 260.dp.toPx().toDouble(), (if (panelOpen) 440.dp else 0.dp).toPx().toDouble(), 80.dp.toPx().toDouble())
+            doubleArrayOf(
+                left.dp.toPx().toDouble(), (if (navigating) 340 else 260).dp.toPx().toDouble(),
+                (if (panelOpen) 440 else 0).dp.toPx().toDouble(), 80.dp.toPx().toDouble(),
+            )
         }
         val pos = CameraPosition.Builder()
             .target(LatLng(f.lat, f.lon))
             .zoom(zoom)
-            .bearing(if (s.headingUp) lastBearing[0].toDouble() else 0.0)
-            .tilt(if (s.headingUp) 45.0 else 0.0)
+            .bearing(if (headingUp) lastBearing[0].toDouble() else 0.0)
+            .tilt(if (navigating) 55.0 else if (headingUp) 45.0 else 0.0)
             .padding(pad)
             .build()
         val update = CameraUpdateFactory.newCameraPosition(pos)
@@ -280,8 +287,8 @@ fun Marker(s: AppSettings, modifier: Modifier = Modifier) {
     val color = Color(s.markerColor)
     val accent = LocalAccent.current
     Canvas(modifier) {
-        val k = density * s.markerSize / 100f
-        drawCircle(accent.copy(alpha = 0.18f), radius = 40f * k)
+        val k = density * s.markerSize / 100f * 0.6f
+        drawCircle(accent.copy(alpha = 0.18f), radius = 46f * k)
         translate(size.width / 2, size.height / 2) {
             scale(k, k, pivot = Offset.Zero) {
                 when (s.markerShape) {

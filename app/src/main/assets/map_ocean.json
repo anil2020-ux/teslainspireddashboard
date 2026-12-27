@@ -832,6 +832,52 @@
    }
   },
   {
+   "id": "poi-name",
+   "type": "symbol",
+   "source": "omt",
+   "minzoom": 15.5,
+   "filter": [
+    "match",
+    [
+     "get",
+     "class"
+    ],
+    [
+     "fuel",
+     "bank",
+     "fast_food",
+     "grocery"
+    ],
+    true,
+    false
+   ],
+   "source-layer": "poi",
+   "layout": {
+    "text-field": [
+     "coalesce",
+     [
+      "get",
+      "name:en"
+     ],
+     [
+      "get",
+      "name"
+     ]
+    ],
+    "text-font": [
+     "Noto Sans Bold"
+    ],
+    "text-size": 13,
+    "text-max-width": 9,
+    "text-padding": 12
+   },
+   "paint": {
+    "text-color": "#A9B8FF",
+    "text-halo-color": "#10161E",
+    "text-halo-width": 2
+   }
+  },
+  {
    "id": "area-name",
    "type": "symbol",
    "source": "omt",

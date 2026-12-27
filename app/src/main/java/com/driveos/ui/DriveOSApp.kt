@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.driveos.data.AppSettings
 import com.driveos.data.DriveState
@@ -119,6 +121,12 @@ fun DriveOSApp() {
 private fun Home(s: AppSettings) {
     var screen by rememberSaveable { mutableStateOf(Screen.MUSIC) }
     var askLimit by remember { mutableStateOf(false) }
+    var booting by rememberSaveable { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        delay(720)
+        booting = false
+    }
 
     // A launcher never closes on Back
     val nav by NavRepo.nav.collectAsStateWithLifecycle()
@@ -126,27 +134,29 @@ private fun Home(s: AppSettings) {
     BackHandler(true) { if (asking) Drivers.asking.value = false else if (askLimit) askLimit = false else screen = Screen.MUSIC }
 
     Box(Modifier.fillMaxSize()) {
-        MapLayer(s, panelOpen = screen != Screen.MAP, leftDp = if (nav != null) 452 else 300)
+        MapLayer(s, panelOpen = screen != Screen.MAP, navigating = nav != null)
 
         TopBar(s, Modifier.align(Alignment.TopStart)) { screen = it }
 
         AnimatedVisibility(screen != Screen.SETTINGS, enter = fadeIn(tween(220)), exit = fadeOut(tween(160))) {
             Box(Modifier.fillMaxSize()) {
-                Column(
-                    Modifier.padding(start = 16.dp, top = 64.dp).width(if (nav != null) 420.dp else 276.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    // Directions take over the left side while driving a route
-                    val n = nav
-                    if (n != null) {
-                        NavGuide(n, s, Modifier.fillMaxWidth())
-                        SpeedStrip(s) { askLimit = true }
-                    } else {
+                val n = nav
+                val rightEdge = if (screen == Screen.MAP) 16.dp else 452.dp
+                if (n != null) {
+                    // Following a route: next turn top left, arrival bottom left, speed top right
+                    NavGuide(n, s, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 64.dp).width(396.dp))
+                    ArrivalCard(n, s, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp).width(396.dp))
+                    SpeedCluster(s, Modifier.align(Alignment.TopEnd).padding(end = rightEdge, top = 64.dp)) { askLimit = true }
+                } else {
+                    Column(
+                        Modifier.padding(start = 16.dp, top = 64.dp).width(276.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         DriveCard(s) { askLimit = true }
                         if (s.showRange || s.showMpg) GasCard(s)
                     }
                 }
-                MapButtons(Modifier.align(Alignment.BottomStart).padding(start = if (nav != null) 452.dp else 16.dp, bottom = if (nav != null) 118.dp else 96.dp))
+                MapButtons(Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
                 MapCredit(
                     s,
                     Modifier
@@ -196,7 +206,7 @@ private fun Home(s: AppSettings) {
                                 Screen.PROJECTION -> ProjectionPanel(s)
                                 Screen.CONNECT -> ConnectPanel()
                                 Screen.SEARCH -> NavPanel(s) { screen = Screen.MAP }
-                                Screen.APPS -> AppsPanel()
+                                Screen.APPS -> AppsPanel { screen = it }
                                 else -> WeatherPanel(s)
                             }
                         }
@@ -230,6 +240,28 @@ private fun Home(s: AppSettings) {
         val updating by Updater.showing.collectAsStateWithLifecycle()
         val moving by remember { DriveState.fix.map { (it?.mph ?: 0f) > 5f }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
         AnimatedVisibility(updating && !asking && !moving && call == null, enter = fadeIn(tween(220)), exit = fadeOut(tween(200))) { UpdateDialog() }
+
+        AnimatedVisibility(
+            booting,
+            Modifier.fillMaxSize().zIndex(10f),
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(420)),
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF182B46), C.dock),
+                        radius = 880f,
+                    ),
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    T("DRIVEOS", 32, weight = FontWeight.Bold, align = TextAlign.Center)
+                    T("CONNECTED DRIVE", 12, LocalAccent.current, FontWeight.SemiBold, align = TextAlign.Center)
+                }
+            }
+        }
     }
 }
 
@@ -239,9 +271,12 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onOpen: (Screen) -> Unit)
     val weather by DriveState.weather.collectAsStateWithLifecycle()
     val sats by DriveState.satellites.collectAsStateWithLifecycle()
     val gpsOn by DriveState.gpsEnabled.collectAsStateWithLifecycle()
-    val clock by produceState("", s.clock24) {
+    var clock by remember(s.clock24) {
+        mutableStateOf(DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date()).toString())
+    }
+    LaunchedEffect(s.clock24) {
         while (true) {
-            value = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date()).toString()
+            clock = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date()).toString()
             delay(1000)
         }
     }
@@ -312,6 +347,11 @@ private fun DriveCard(s: AppSettings, onSetLimit: () -> Unit) {
         Modifier.fillMaxWidth().card().blockTouches().padding(horizontal = 22.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            T("LIVE DRIVE", 11, LocalAccent.current, FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            T(if (f == null) "WAITING FOR GPS" else "GPS CONNECTED", 11, if (f == null) C.dim else C.green, FontWeight.Medium)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text(
@@ -334,22 +374,6 @@ private fun DriveCard(s: AppSettings, onSetLimit: () -> Unit) {
         InfoRow("Road", road ?: "--")
         InfoRow("Heading", if (f != null && f.hasBearing) WeatherRepo.compass(f.bearing) else "--")
         InfoRow("GPS accuracy", if (f == null) "Searching" else "±${f.accuracy.roundToInt()} m")
-    }
-}
-
-/** Small speed card that fits under the directions. */
-@Composable
-private fun SpeedStrip(s: AppSettings, onSetLimit: () -> Unit) {
-    val fix by DriveState.fix.collectAsStateWithLifecycle()
-    val limit by DriveState.speedLimitMph.collectAsStateWithLifecycle()
-    val over by DriveState.overLimit.collectAsStateWithLifecycle()
-    Row(
-        Modifier.fillMaxWidth().card().background(if (over) Color(0x99531A16) else Color.Transparent).blockTouches().padding(start = 22.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        T(fix?.let { Fmt.speed(it.mph, s) } ?: "--", 58, if (over) C.red else C.text, FontWeight.SemiBold)
-        T(Fmt.speedUnit(s), 17, C.dim, modifier = Modifier.padding(start = 10.dp).weight(1f))
-        if (s.showSign) LimitSign(limit, over, s, onSetLimit)
     }
 }
 
@@ -419,15 +443,16 @@ private fun GasCard(s: AppSettings) {
 }
 
 @Composable
-private fun MapButtons(modifier: Modifier) {
+private fun MapButtons(modifier: Modifier, onSearch: () -> Unit) {
     val muted by DriveState.alertsMuted.collectAsStateWithLifecycle()
     val follow by MapUi.follow.collectAsStateWithLifecycle()
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        IconBtn(Ic.search, "Search destination", glass = true) { onSearch() }
         IconBtn(Ic.target, "Recenter on car", glass = true, tint = if (follow) LocalAccent.current else C.text) { MapUi.follow.value = true }
         listOf(Triple(Ic.plus, "Zoom in", 0.5f), Triple(Ic.minus, "Zoom out", -0.5f)).forEach { (icon, label, step) ->
             IconBtn(icon, label, glass = true) {
                 MapUi.follow.value = true
-                Prefs.update { it.copy(mapZoom = (it.mapZoom + step).coerceIn(-4f, 2f)) }
+                Prefs.update { it.copy(mapZoom = (it.mapZoom + step).coerceIn(-2f, 2f)) }
             }
         }
         IconBtn(
@@ -435,6 +460,26 @@ private fun MapButtons(modifier: Modifier) {
             if (muted) "Unmute speed alerts" else "Mute speed alerts",
             tint = if (muted) C.red else C.text, glass = true,
         ) { DriveState.alertsMuted.value = !muted }
+    }
+}
+
+/** Speed and the limit sign, top right while following a route. */
+@Composable
+private fun SpeedCluster(s: AppSettings, modifier: Modifier, onSetLimit: () -> Unit) {
+    val fix by DriveState.fix.collectAsStateWithLifecycle()
+    val limit by DriveState.speedLimitMph.collectAsStateWithLifecycle()
+    val over by DriveState.overLimit.collectAsStateWithLifecycle()
+    Row(
+        modifier.card().background(if (over) Color(0xCC531A16) else Color(0xB30B0D10)).blockTouches()
+            .padding(start = 22.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            T(fix?.let { Fmt.speed(it.mph, s) } ?: "--", 50, if (over) C.red else C.text, FontWeight.Bold)
+            T(Fmt.speedUnit(s), 14, C.dim, FontWeight.Medium)
+        }
+        if (s.showSign) LimitSign(limit, over, s, onSetLimit)
     }
 }
 

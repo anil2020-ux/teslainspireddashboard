@@ -1,6 +1,19 @@
 [
   {
-    "code": 4, "name": "0.4.0",
+    "code": 5,
+    "name": "0.5.0",
+    "features": [
+      "Cleaner directions screen: next turn top left, arrival bottom left, speed and limit top right",
+      "Closer map that faces where you drive, with a smaller car",
+      "New navy map with gas stations and banks marked",
+      "Traffic colors only where traffic is slow, so your route stands out",
+      "Startup animation and GPS status",
+      "Music shows which app is playing and what's up next"
+    ]
+  },
+  {
+    "code": 4,
+    "name": "0.4.0",
     "features": [
       "Big, easy-to-read directions with the next turn, the one after it, and your arrival time",
       "Clearer route: street names no longer cover the blue line, and the next turn is marked",
@@ -9,7 +22,8 @@
     ]
   },
   {
-    "code": 3, "name": "0.3.0",
+    "code": 3,
+    "name": "0.3.0",
     "features": [
       "Driver profiles: everyone keeps their own volume, map and settings",
       "New dark map with three looks to pick from",
@@ -18,7 +32,8 @@
     ]
   },
   {
-    "code": 2, "name": "0.2.0",
+    "code": 2,
+    "name": "0.2.0",
     "features": [
       "Search and turn-by-turn directions on the DriveOS map",
       "Bluetooth, Wi-Fi and calls inside DriveOS",

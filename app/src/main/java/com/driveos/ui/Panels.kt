@@ -18,6 +18,7 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -41,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -110,9 +113,15 @@ fun MusicPanel() {
         return
     }
 
-    val position by produceState(0L, n) {
+    var position by remember(n) {
+        mutableStateOf(when {
+            n == null -> 0L
+            else -> n.positionMs
+        })
+    }
+    LaunchedEffect(n) {
         while (true) {
-            value = when {
+            position = when {
                 n == null -> 0L
                 n.playing && n.positionAt > 0 ->
                     n.positionMs + ((SystemClock.elapsedRealtime() - n.positionAt) * n.speed).toLong()
@@ -125,6 +134,7 @@ fun MusicPanel() {
     // Cover art fills the card and melts into a dark shade of its own color
     val art = n?.art
     val base by animateColorAsState(remember(art) { ambient(art) }, tween(600), label = "ambient")
+    var showQueue by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(base)) {
         if (art != null) {
             Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxWidth().height(400.dp), contentScale = ContentScale.Crop)
@@ -144,6 +154,37 @@ fun MusicPanel() {
             Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
         ) {
+            if (n != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        T("SOURCE", 11, C.dim, weight = FontWeight.SemiBold)
+                        T(n.sourceName ?: n.appPackage?.substringAfterLast('.') ?: "Media session", 14, C.text, maxLines = 1)
+                    }
+                    if (n.queue.isNotEmpty()) {
+                        Btn(if (showQueue) "Hide queue" else "Up next · ${n.queue.size}", height = 42.dp) { showQueue = !showQueue }
+                    }
+                }
+                if (showQueue && n.queue.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xA80A0D12)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        T("UP NEXT", 11, C.dim, weight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        n.queue.take(6).forEachIndexed { index, track ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { MediaRepo.playQueueItem(track.id) }.padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                T("${index + 1}", 13, LocalAccent.current, weight = FontWeight.SemiBold, modifier = Modifier.width(24.dp))
+                                Column(Modifier.weight(1f)) {
+                                    T(track.title, 14, C.text, maxLines = 1)
+                                    if (!track.subtitle.isNullOrBlank()) T(track.subtitle!!, 12, C.dim, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Column {
                 T(n?.title ?: "Nothing playing", 26, weight = FontWeight.SemiBold, maxLines = 1)
                 T(n?.artist ?: if (n == null) "Start music on your phone or in any app" else " ", 16, Color(0xD9FFFFFF), maxLines = 1)
@@ -223,17 +264,29 @@ private fun AppGrid(apps: List<AppEntry>, modifier: Modifier = Modifier, onPick:
 }
 
 @Composable
-fun AppsPanel() {
+fun AppsPanel(onInternalInDriveOS: (Screen) -> Unit = {}) {
     val context = LocalContext.current
     val apps = rememberApps()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         PanelTitle("Apps", apps?.let { "${it.size}" })
         if (apps == null) T("Loading", 15, C.dim)
         else AppGrid(apps, Modifier.weight(1f)) { a ->
-            if (a.pkg == Prefs.settings.value.projectionPackage) DriveState.projectionOpenedByUserAt = System.currentTimeMillis()
-            if (!SystemInfo.launch(context, a.pkg)) context.toast("Can't open ${a.label}")
+            val own = driveScreenFor(a.pkg)
+            if (own != null) onInternalInDriveOS(own)
+            else {
+                if (a.pkg == Prefs.settings.value.projectionPackage) DriveState.projectionOpenedByUserAt = System.currentTimeMillis()
+                if (!SystemInfo.launch(context, a.pkg)) context.toast("Can't open ${a.label}")
+            }
         }
     }
+}
+
+/** The stock apps DriveOS has its own screen for. Matched by package name, so nothing else is caught. */
+private fun driveScreenFor(pkg: String): Screen? = when (pkg) {
+    "com.android.dialer", "com.google.android.dialer", "com.samsung.android.dialer",
+    "com.android.contacts", "com.google.android.contacts", "com.samsung.android.app.contacts" -> Screen.PHONE
+    "com.google.android.apps.maps", "com.waze" -> Screen.SEARCH
+    else -> null
 }
 
 // ---------------------------------------------------------------- Android Auto / CarPlay
