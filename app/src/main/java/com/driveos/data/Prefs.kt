@@ -11,6 +11,7 @@ data class AppSettings(
     val fullScreen: Boolean = true,
     val brightness: Int = 0,          // 0 = follow the device
     val voiceNav: Boolean = true,
+    val useTolls: Boolean = false,
     val statusIcons: Boolean = true,
     val clock24: Boolean = false,
     val metric: Boolean = false,
@@ -116,6 +117,7 @@ object Prefs {
             fullScreen = me.getBoolean("fullScreen", d.fullScreen),
             brightness = me.getInt("brightness", d.brightness),
             voiceNav = me.getBoolean("voiceNav", d.voiceNav),
+            useTolls = me.getBoolean("useTolls", d.useTolls),
             statusIcons = me.getBoolean("statusIcons", d.statusIcons),
             clock24 = me.getBoolean("clock24", d.clock24),
             metric = me.getBoolean("metric", d.metric),
@@ -159,6 +161,7 @@ object Prefs {
             .putBoolean("fullScreen", s.fullScreen)
             .putInt("brightness", s.brightness)
             .putBoolean("voiceNav", s.voiceNav)
+            .putBoolean("useTolls", s.useTolls)
             .putBoolean("statusIcons", s.statusIcons)
             .putBoolean("clock24", s.clock24)
             .putBoolean("metric", s.metric)

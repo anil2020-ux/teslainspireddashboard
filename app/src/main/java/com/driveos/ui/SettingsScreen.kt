@@ -241,6 +241,9 @@ private fun MapTab(s: AppSettings) {
     SettingRow("Zoom out with speed", "See farther ahead on the highway") {
         Toggle(s.zoomWithSpeed, "Zoom out with speed") { on -> Prefs.update { it.copy(zoomWithSpeed = on) } }
     }
+    SettingRow("Use toll roads", "Off: routes avoid tolls, and a toll road is only offered if it saves time") {
+        Toggle(s.useTolls, "Use toll roads") { on -> Prefs.update { it.copy(useTolls = on) } }
+    }
     SettingRow("Live traffic", if (s.tomtomKey.isBlank()) "Traffic colors on the map. Add a free TomTom key below first" else "Traffic colors on the map") {
         Toggle(s.traffic, "Live traffic") { on -> Prefs.update { it.copy(traffic = on) } }
     }

@@ -40,6 +40,10 @@ import com.driveos.data.MapUi
 import com.driveos.data.Prefs
 import com.driveos.service.NavRepo
 import com.driveos.service.NavState
+import com.driveos.service.Preview
+import com.driveos.service.Faster
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.driveos.service.Place
 import com.driveos.service.BitChordBridge
 import com.driveos.service.CarFeaturesRepo
@@ -121,9 +125,69 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
                     route.live -> "Live traffic"
                     else -> "No live traffic"
                 }, 14, C.dim, maxLines = 1)
+                val gone = route.meters - n.remainM
+                route.tolls.firstOrNull { it.endInclusive > gone }?.let {
+                    T(if (it.start <= gone) "On a toll road" else "Toll road in ${NavRepo.distanceText(it.start - gone, s)}", 15, C.amber, FontWeight.SemiBold, maxLines = 1)
+                }
             }
         }
         IconBtn(Ic.close, "End route", size = 64.dp, iconSize = 30.dp, background = Color(0xFFB3322F), corner = 32.dp) { NavRepo.stop() }
+    }
+}
+
+/** The ways there, before setting off. The map behind shows them all. */
+@Composable
+fun RouteChooser(p: Preview, s: AppSettings, modifier: Modifier) {
+    Column(
+        modifier.card().background(Color(0xF20B0D10)).blockTouches().padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        T(p.dest.name, 22, weight = FontWeight.SemiBold, maxLines = 1)
+        if (p.options.isEmpty()) T(p.error ?: "Finding routes", 15, C.dim)
+        val quickest = p.options.minOfOrNull { it.seconds } ?: 0.0
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(p.options) { i, r ->
+                val on = i == p.selected
+                val eta = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date(System.currentTimeMillis() + (r.seconds * 1000).toLong()))
+                val extra = ((r.seconds - quickest) / 60).roundToInt()
+                Column(
+                    Modifier.fillMaxWidth().tap("Route ${i + 1}, ${minutes(r.seconds)}") { NavRepo.choose(i) }
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (on) LocalAccent.current.copy(alpha = 0.28f) else C.tile)
+                        .border(2.dp, if (on) LocalAccent.current else Color.Transparent, RoundedCornerShape(18.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        T(minutes(r.seconds), 26, weight = FontWeight.Bold)
+                        T(if (extra <= 0) "Fastest" else "+$extra min", 13, C.dim, modifier = Modifier.weight(1f))
+                        if (r.toll) T("TOLL ROAD", 13, C.amber, FontWeight.Bold)
+                    }
+                    T("${NavRepo.distanceText(r.meters, s)}  \u2022  arrive $eta", 15)
+                    val traffic = if (!r.live) "No live traffic" else if (r.delaySec >= 60) "${r.delaySec / 60} min of traffic" else "Light traffic"
+                    T(listOfNotNull(r.via?.let { "Via $it" }, traffic).joinToString(" \u00b7 "), 13, C.dim, maxLines = 1)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Btn("Cancel", Modifier.weight(1f), height = 58.dp) { NavRepo.cancel() }
+            Btn("Start", Modifier.weight(2f), if (p.options.isEmpty()) C.button else LocalAccent.current, if (p.options.isEmpty()) C.dim else C.onAccent, 58.dp) {
+                NavRepo.go(); MapUi.follow.value = true
+            }
+        }
+    }
+}
+
+@Composable
+fun FasterCard(f: Faster, modifier: Modifier) {
+    Column(
+        modifier.card().background(Color(0xF20B0D10)).blockTouches().padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        T("${(f.savesSec / 60).roundToInt()} min faster route" + if (f.route.toll) " (toll road)" else "", 18, weight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Btn("Keep mine", Modifier.weight(1f), height = 52.dp) { NavRepo.keepRoute() }
+            Btn("Switch", Modifier.weight(1f), LocalAccent.current, C.onAccent, 52.dp) { NavRepo.switchToFaster() }
+        }
     }
 }
 

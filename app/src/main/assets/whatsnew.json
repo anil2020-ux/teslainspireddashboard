@@ -1,5 +1,15 @@
 [
   {
+    "code": 10,
+    "name": "0.9.0",
+    "features": [
+      "See the routes on a zoomed-out map, pick one, then press Start",
+      "Toll roads are off unless you turn them on in Settings, and you're told when a route has one",
+      "Finds a new route sooner when you leave yours",
+      "With a TomTom key: checks traffic every minute and asks before switching to a faster way"
+    ]
+  },
+  {
     "code": 9,
     "name": "0.8.0",
     "features": [

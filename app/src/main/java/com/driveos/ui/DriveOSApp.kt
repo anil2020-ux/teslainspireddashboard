@@ -131,6 +131,8 @@ private fun Home(s: AppSettings) {
     // A launcher never closes on Back
     val nav by NavRepo.nav.collectAsStateWithLifecycle()
     val asking by Drivers.asking.collectAsStateWithLifecycle()
+    val previewing by NavRepo.preview.collectAsStateWithLifecycle()
+    LaunchedEffect(previewing?.dest) { if (previewing != null) screen = Screen.MAP }
     BackHandler(true) { if (asking) Drivers.asking.value = false else if (askLimit) askLimit = false else screen = Screen.MUSIC }
 
     Box(Modifier.fillMaxSize()) {
@@ -142,8 +144,15 @@ private fun Home(s: AppSettings) {
             Box(Modifier.fillMaxSize()) {
                 val n = nav
                 val clean = cleanDriving()
+                val pv by NavRepo.preview.collectAsStateWithLifecycle()
+                val quicker by NavRepo.faster.collectAsStateWithLifecycle()
                 val rightEdge = if (screen == Screen.MAP) 16.dp else 452.dp
-                if (n != null) {
+                val choosing = pv
+                if (choosing != null) {
+                    // Picking a route: the choices on the left, all of them drawn on the map
+                    RouteChooser(choosing, s, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 64.dp, bottom = 96.dp).width(396.dp).fillMaxHeight())
+                    SpeedCluster(s, Modifier.align(Alignment.TopEnd).padding(end = rightEdge, top = 64.dp)) { askLimit = true }
+                } else if (n != null) {
                     // Following a route: next turn top left, arrival bottom left, speed top right
                     NavGuide(n, s, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 64.dp).width(396.dp))
                     ArrivalCard(n, s, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp).width(396.dp))
@@ -157,9 +166,13 @@ private fun Home(s: AppSettings) {
                         if (s.showRange || s.showMpg) GasCard(s, clean)
                     }
                 }
-                // Sits above the arrival card while navigating, bottom left otherwise
-                GasSuggestion(s, Modifier.align(Alignment.BottomStart).padding(bottom = if (n != null) 210.dp else 96.dp))
-                MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
+                if (choosing == null) {
+                    val offer = quicker
+                    val above = Modifier.align(Alignment.BottomStart).padding(bottom = if (n != null) 232.dp else 96.dp)
+                    if (offer != null && n != null) FasterCard(offer, above.padding(start = 16.dp).width(396.dp))
+                    else GasSuggestion(s, above)
+                    MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
+                }
                 MapCredit(
                     s,
                     Modifier

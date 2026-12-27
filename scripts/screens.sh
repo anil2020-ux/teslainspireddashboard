@@ -21,7 +21,8 @@ lt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int(($2)*k))")
 lt 520 330; shot tapped
 dt 58 40; shot search
 rt 260 188; adb shell input text "zilk"; sleep 4; shot suggestions
-rt 226 175; sleep 12; shot route
+rt 226 175; sleep 12; shot choose
+dt 280 125; sleep 8; shot route
 dt 394 40; shot route-music
 dt 730 40; lt 132 469; shot about
 # Updater: install an old test build that looks for updates on this machine, and update it for real

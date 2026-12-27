@@ -91,6 +91,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styled by remember { mutableIntStateOf(0) }
     val nav by NavRepo.nav.collectAsStateWithLifecycle()
+    val preview by NavRepo.preview.collectAsStateWithLifecycle()
     var placed by remember { mutableStateOf(false) }
     var parkedPx by remember { mutableStateOf<Offset?>(null) }
     val lastBearing = remember { floatArrayOf(0f) }
@@ -178,12 +179,18 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                 val labels = style.layers.firstOrNull { it is SymbolLayer }
                 if (labels != null) style.addLayerBelow(layer, labels.id) else style.addLayer(layer)
             }
+            style.addSource(GeoJsonSource("alt"))
             style.addSource(GeoJsonSource("route"))
             style.addSource(GeoJsonSource("dest"))
             style.addSource(GeoJsonSource("turn"))
             // Above street names, so a name never hides the blue line. City names stay on top.
             val top = style.layers.firstOrNull { it.id == "water-name" }?.id
             listOf(
+                // The choices not picked, in grey under the picked one
+                LineLayer("alt-line", "alt").withProperties(
+                    PropertyFactory.lineColor(0xFFB7C3D6.toInt()), PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"),
+                    PropertyFactory.lineWidth(7f), PropertyFactory.lineOpacity(0.9f),
+                ),
                 line("route-case", 0xFF0A4FA8.toInt(), 1.9f), line("route-line", 0xFF22D3FF.toInt(), 1.35f),
                 CircleLayer("turn", "turn").withProperties(
                     PropertyFactory.circleRadius(11f), PropertyFactory.circleColor(0xFFFFFFFF.toInt()),
@@ -199,7 +206,34 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     }
 
     // Blue route line and destination dot
-    val route = nav?.route
+    val choosing = preview
+    val route = if (choosing != null) choosing.options.getOrNull(choosing.selected) else nav?.route
+    val others = choosing?.options?.filterIndexed { i, _ -> i != choosing.selected }.orEmpty()
+    LaunchedEffect(map, styled, others) {
+        val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("alt") ?: return@LaunchedEffect
+        src.setGeoJson(FeatureCollection.fromFeatures(others.map { r ->
+            Feature.fromGeometry(LineString.fromLngLats(r.lats.indices.map { Point.fromLngLat(r.lons[it], r.lats[it]) }))
+        }))
+    }
+    // Zoom out until every choice fits beside the list, north up, so you can see where each one goes
+    val choices = choosing?.options.orEmpty()
+    LaunchedEffect(map, choices) {
+        val m = map ?: return@LaunchedEffect
+        if (choices.isEmpty()) return@LaunchedEffect
+        MapUi.follow.value = false
+        val bounds = org.maplibre.android.geometry.LatLngBounds.Builder()
+        choices.forEach { r -> r.lats.indices.forEach { bounds.include(LatLng(r.lats[it], r.lons[it])) } }
+        DriveState.fix.value?.let { bounds.include(LatLng(it.lat, it.lon)) }
+        fun px(v: Int) = with(density) { v.dp.roundToPx() }
+        m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(m.cameraPosition).tilt(0.0).bearing(0.0).padding(0.0, 0.0, 0.0, 0.0).build()))
+        m.easeCamera(CameraUpdateFactory.newLatLngBounds(bounds.build(), px(450), px(170), px(90), px(140)), 800)
+    }
+    // Back to the car when the choosing is over
+    var wasChoosing by remember { mutableStateOf(false) }
+    LaunchedEffect(choosing != null) {
+        if (choosing == null && wasChoosing) MapUi.follow.value = true
+        wasChoosing = choosing != null
+    }
     LaunchedEffect(map, styled, route) {
         val style = map?.style ?: return@LaunchedEffect
         if (styled == 0 || !style.isFullyLoaded) return@LaunchedEffect
@@ -210,7 +244,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     }
 
     // White dot where the next turn is
-    val turnAt = nav?.let { n -> n.route?.steps?.getOrNull(n.stepIndex)?.takeIf { it.turn != Turn.ARRIVE }?.at }
+    val turnAt = nav?.takeIf { choosing == null }?.let { n -> n.route?.steps?.getOrNull(n.stepIndex)?.takeIf { it.turn != Turn.ARRIVE }?.at }
     LaunchedEffect(map, styled, route, turnAt) {
         val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("turn") ?: return@LaunchedEffect
         val i = if (route == null || turnAt == null) -1 else route.along.indexOfFirst { it >= turnAt - 1 }
@@ -219,7 +253,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     }
 
     // Move with the car
-    LaunchedEffect(map, fix, route, follow, navigating, s.headingUp, s.zoomWithSpeed, s.mapZoom, s.carX, s.carY) {
+    LaunchedEffect(map, fix, route, follow, navigating, s.headingUp, s.zoomWithSpeed, s.mapZoom, s.carX, s.carY, choosing != null) {
         val m = map ?: return@LaunchedEffect
         val f = fix ?: return@LaunchedEffect
         if (f.hasBearing && f.speedMps > 1f) lastBearing[0] = f.bearing
@@ -230,7 +264,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             android.location.Location.distanceBetween(route.lats[0], route.lons[0], route.lats[i], route.lons[i], o)
             lastBearing[0] = (o[1] + 360) % 360
         }
-        if (!follow) { updateMarker(m); return@LaunchedEffect }
+        if (!follow || choosing != null) { updateMarker(m); return@LaunchedEffect }
 
         // With a route: close in, facing the way you drive, car low in the middle so the road ahead fills the screen
         val speed = if (s.zoomWithSpeed) (f.mph / 75f).coerceIn(0f, 1f).toDouble() else 0.0
@@ -261,7 +295,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     LaunchedEffect(follow) {
         while (!follow) {
             delay(20_000)
-            if ((DriveState.fix.value?.mph ?: 0f) > 5f) MapUi.follow.value = true
+            if ((DriveState.fix.value?.mph ?: 0f) > 5f && NavRepo.preview.value == null) MapUi.follow.value = true
         }
     }
 
