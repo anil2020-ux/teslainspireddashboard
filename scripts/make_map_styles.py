@@ -2,10 +2,10 @@
 """Writes the DriveOS night and day map styles. Edit colors here, then run: python3 scripts/make_map_styles.py"""
 import json, os
 
-# The default: pure black, dark grey roads, no color in the land or water
-BLACK = dict(bg="#000000", block="#030303", park="#0A0D0B", water="#0B0D10", bld="#141414",
-             minor="#262626", major="#333333", mway="#454545", case="#000000", path="#161616", rail="#242424",
-             text="#E8E8E8", dim="#8C8C8C", halo="#000000", clean=True)
+# The default: pure black, charcoal roads with a fine lighter edge so ramps and lanes stay apart
+BLACK = dict(bg="#000000", block="#030303", park="#08100B", water="#0A1016", bld="#121316",
+             minor="#232428", major="#2C2E33", mway="#34363D", case="#000000", edge="#575B64", path="#141416", rail="#222326",
+             text="#C9CDD3", dim="#858A92", halo="#000000", clean=True)
 
 # Neutral charcoal
 # The default: deep navy with clear slate roads
@@ -57,9 +57,14 @@ def style(c):
     grow = lambda w, by: w[:3] + [x if i % 2 == 0 else round(x + by, 1) for i, x in enumerate(w[3:])]
     street = ["all", surface, cls(["minor", "raceway"])]
     alley = ["all", surface, cls(["service", "track"])]
-    major = ["all", surface, cls(MAJOR)]
-    mway = ["all", surface, cls(["motorway"])]
-    road_size = ["interpolate", ["linear"], ["zoom"], 13, 11, 16, 15, 18, 18]
+    # Ramps are drawn narrower than through lanes, so an interchange reads as separate roads, not one blob
+    no_ramp = ["!=", ["get", "ramp"], 1]
+    major = ["all", surface, cls(MAJOR), no_ramp]
+    mway = ["all", surface, cls(["motorway"]), no_ramp]
+    ramp = ["all", surface, cls(["motorway", "trunk", "primary", "secondary"]), ["==", ["get", "ramp"], 1]]
+    w_ramp = width((10, 1), (13, 2.5), (15, 6), (17, 13), (19, 32))
+    edge = c.get("edge")
+    road_size = ["interpolate", ["linear"], ["zoom"], 13, 10, 16, 13, 19, 15]
     bold = "Noto Sans Regular" if clean else "Noto Sans Bold"
     # Places people steer by get a small colored dot, one color per kind
     kinds = ["match", ["get", "class"], "fuel", "#4C9BFF", "fast_food", "#FF9F45", "grocery", "#4CC38A", "#A78BFA"]
@@ -83,18 +88,23 @@ def style(c):
             road("rail", cls(["rail", "transit"]), c["rail"], width((12, .6), (17, 3)), "butt", 12, **{"line-dasharray": [4, 2]}),
             road("path", cls(["path"]), c["path"], width((15, 1), (18, 4)), minzoom=17 if quiet else 15),
             road("alley", alley, c["path"], w_service, minzoom=16 if quiet else 14),
+            *([road("street-edge", street, edge, grow(w_minor, 1.6), minzoom=15),
+               road("major-edge", major, edge, grow(w_major, 2), minzoom=13),
+               road("ramp-edge", ramp, edge, grow(w_ramp, 2), minzoom=12),
+               road("mway-edge", mway, edge, grow(w_mway, 2.4), minzoom=11)] if edge else []),
             *([] if clean and c["case"] == c["bg"] else [road("street-case", street, c["case"], grow(w_minor, 3), minzoom=13),
             road("major-case", major, c["case"], grow(w_major, 4), minzoom=11),
             road("mway-case", mway, c["case"], grow(w_mway, 4), minzoom=9)]),
             road("street", street, c["minor"], w_minor, minzoom=11),
             road("major", major, c["major"], w_major, minzoom=6),
+            road("ramp", ramp, c["mway"], w_ramp, minzoom=9),
             road("mway", mway, c["mway"], w_mway),
             dict(id="buildings", type="fill-extrusion", source="omt", minzoom=15, **{"source-layer": "building"},
                  paint={"fill-extrusion-color": c["bld"], "fill-extrusion-opacity": 0.35 if clean else 0.45 if quiet else 0.6,
                         # Low blocks: enough depth to look 3D without hiding the road ahead
                         "fill-extrusion-height": ["min", ["*", ["coalesce", ["get", "render_height"], 6], 0.15 if clean else 0.25 if quiet else 0.45], 8 if clean else 14 if quiet else 30]}),
             label("street-name", "transportation_name", cls(["minor"]), road_size, c["dim"], line=True, minzoom=16 if quiet else 15),
-            label("major-name", "transportation_name", cls(MAJOR + ["motorway"]), ["interpolate", ["linear"], ["zoom"], 11, 12, 16, 17, 18, 20], c["text"], bold, True, 11),
+            label("major-name", "transportation_name", cls(MAJOR + ["motorway"]), ["interpolate", ["linear"], ["zoom"], 11, 11, 16, 14, 19, 16], c["text"], bold, True, 11),
             label("water-name", "water_name", ["has", "name"], 14, c["dim"], "Noto Sans Italic", minzoom=9),
             *dots,
             poi,

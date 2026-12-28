@@ -328,7 +328,7 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
                         }
                     }
                 }
-                items(if (moving) recent.take(3) else recent) { PlaceRow(it, s) { go(it) } }
+                items(if (moving) recent.take(3) else recent) { p -> PlaceRow(p, s, onRemove = { NavRepo.forget(p); cleared++ }) { go(p) } }
             } else items(if (moving) list.take(3) else list) { PlaceRow(it, s) { go(it) } }
         }
         // Give the keyboard and suggestions the whole panel while typing
@@ -343,7 +343,7 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
 }
 
 @Composable
-private fun PlaceRow(p: Place, s: AppSettings, onClick: () -> Unit) {
+private fun PlaceRow(p: Place, s: AppSettings, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
     val f = DriveState.fix.value
     Row(
         Modifier.fillMaxWidth().tap("Drive to ${p.name}", onClick = onClick).clip(RoundedCornerShape(18.dp)).background(C.tile).padding(14.dp),
@@ -357,6 +357,9 @@ private fun PlaceRow(p: Place, s: AppSettings, onClick: () -> Unit) {
         if (f != null) {
             val d = remember(p) { FloatArray(1).also { android.location.Location.distanceBetween(f.lat, f.lon, p.lat, p.lon, it) }[0].toDouble() }
             T(NavRepo.distanceText(d, s), 13, C.dim)
+        }
+        if (onRemove != null) Box(Modifier.size(40.dp).tap("Remove ${p.name} from history", onClick = onRemove), contentAlignment = Alignment.Center) {
+            Glyph(Ic.close, 18.dp, C.dim)
         }
     }
 }

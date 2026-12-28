@@ -384,6 +384,14 @@
      ],
      true,
      false
+    ],
+    [
+     "!=",
+     [
+      "get",
+      "ramp"
+     ],
+     1
     ]
    ],
    "source-layer": "transportation",
@@ -416,6 +424,74 @@
    }
   },
   {
+   "id": "ramp",
+   "type": "line",
+   "source": "omt",
+   "minzoom": 9,
+   "filter": [
+    "all",
+    [
+     "!=",
+     [
+      "get",
+      "brunnel"
+     ],
+     "tunnel"
+    ],
+    [
+     "match",
+     [
+      "get",
+      "class"
+     ],
+     [
+      "motorway",
+      "trunk",
+      "primary",
+      "secondary"
+     ],
+     true,
+     false
+    ],
+    [
+     "==",
+     [
+      "get",
+      "ramp"
+     ],
+     1
+    ]
+   ],
+   "source-layer": "transportation",
+   "layout": {
+    "line-cap": "round",
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#646B76",
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     10,
+     1,
+     13,
+     2.5,
+     15,
+     6,
+     17,
+     13,
+     19,
+     32
+    ]
+   }
+  },
+  {
    "id": "mway",
    "type": "line",
    "source": "omt",
@@ -441,6 +517,14 @@
      ],
      true,
      false
+    ],
+    [
+     "!=",
+     [
+      "get",
+      "ramp"
+     ],
+     1
     ]
    ],
    "source-layer": "transportation",
@@ -543,11 +627,11 @@
       "zoom"
      ],
      13,
-     11,
+     10,
      16,
-     15,
-     18,
-     18
+     13,
+     19,
+     15
     ],
     "symbol-placement": "line",
     "symbol-spacing": 320,
@@ -606,11 +690,11 @@
       "zoom"
      ],
      11,
-     12,
+     11,
      16,
-     17,
-     18,
-     20
+     14,
+     19,
+     16
     ],
     "symbol-placement": "line",
     "symbol-spacing": 320,

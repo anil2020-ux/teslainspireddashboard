@@ -240,7 +240,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             style.addLayer(SymbolLayer("signs", "signs").withProperties(
                 PropertyFactory.iconImage(Expression.get("kind")), PropertyFactory.iconPadding(6f),
                 PropertyFactory.iconPitchAlignment("viewport"),
-            ).apply { minZoom = 15f })
+            ).apply { minZoom = 15.8f })
             style.addLayer(SymbolLayer("incident-markers", "incidents").withProperties(
                 PropertyFactory.iconImage(Expression.get("kind")),
                 PropertyFactory.iconPitchAlignment("viewport"), PropertyFactory.iconAllowOverlap(true),
@@ -522,7 +522,7 @@ private fun ahead(r: Route, from: Double): List<Point> {
 
 /** A small red octagon with STOP on it. */
 private fun stopSign(density: Float): Bitmap {
-    val px = (24 * density).toInt().coerceAtLeast(24)
+    val px = (19 * density).toInt().coerceAtLeast(19)
     val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(bmp)
     fun octagon(r: Float) = android.graphics.Path().apply {
@@ -543,7 +543,7 @@ private fun stopSign(density: Float): Bitmap {
 
 /** A traffic light: red, amber and green on a dark body. */
 private fun trafficLight(density: Float): Bitmap {
-    val w = (13 * density).toInt().coerceAtLeast(13); val h = w * 2 + w / 3
+    val w = (10 * density).toInt().coerceAtLeast(10); val h = w * 2 + w / 3
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(bmp)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)

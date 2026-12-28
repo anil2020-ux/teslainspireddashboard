@@ -195,9 +195,16 @@ object NavRepo {
 
     fun clearRecents() { Prefs.setRecentPlaces("[]") }
 
+    /** Takes one place out of the history. */
+    fun forget(p: Place) = saveRecents(recents().filter { it.name != p.name || it.detail != p.detail })
+
     private fun remember(p: Place) {
+        saveRecents((listOf(p) + recents().filter { it.name != p.name || it.detail != p.detail }).take(8))
+    }
+
+    private fun saveRecents(list: List<Place>) {
         val a = JSONArray()
-        (listOf(p) + recents().filter { it.name != p.name || it.detail != p.detail }).take(8).forEach {
+        list.forEach {
             a.put(JSONObject().put("n", it.name).put("d", it.detail).put("a", it.lat).put("o", it.lon))
         }
         Prefs.setRecentPlaces(a.toString())
