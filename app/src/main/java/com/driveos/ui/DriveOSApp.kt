@@ -122,6 +122,10 @@ fun DriveOSApp() {
 @Composable
 private fun Home(s: AppSettings) {
     var screen by rememberSaveable { mutableStateOf(Screen.MUSIC) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val movingNow = carMoving()
+    val wide = screen == Screen.TRIPS || (expanded && screen == Screen.MUSIC)
+    LaunchedEffect(screen) { if (screen != Screen.MUSIC) expanded = false }
     var askLimit by remember { mutableStateOf(false) }
     var booting by rememberSaveable { mutableStateOf(true) }
 
@@ -135,7 +139,7 @@ private fun Home(s: AppSettings) {
     val asking by Drivers.asking.collectAsStateWithLifecycle()
     val previewing by NavRepo.preview.collectAsStateWithLifecycle()
     LaunchedEffect(previewing?.dest) { if (previewing != null) screen = Screen.MAP }
-    BackHandler(true) { if (asking) Drivers.asking.value = false else if (askLimit) askLimit = false else screen = Screen.MUSIC }
+    BackHandler(true) { if (asking) Drivers.asking.value = false else if (askLimit) askLimit = false else { expanded = false; screen = Screen.MUSIC } }
 
     Box(Modifier.fillMaxSize()) {
         MapLayer(s, panelOpen = screen != Screen.MAP, navigating = nav != null)
@@ -211,8 +215,8 @@ private fun Home(s: AppSettings) {
             Box(
                 Modifier
                     .padding(end = 16.dp, top = 64.dp, bottom = 94.dp)
-                    .width(420.dp).fillMaxHeight()
-                    .card().blockTouches(),
+                    .then(if (wide) Modifier.fillMaxWidth().padding(start = 16.dp) else Modifier.width(420.dp))
+                    .fillMaxHeight().card().blockTouches(),
             ) {
                 AnimatedContent(
                     panel,
@@ -221,14 +225,16 @@ private fun Home(s: AppSettings) {
                     },
                     label = "panel",
                 ) { p ->
-                    if (p == Screen.MUSIC) MusicPanel { screen = Screen.CONNECT } else {
+                    if (p == Screen.MUSIC) MusicPanel(expanded, { expanded = !expanded }) { screen = Screen.CONNECT } else {
                         val tint = if (p == Screen.WEATHER) Color(0x664A7FC0) else Color.Transparent
                         Box(
                             Modifier.fillMaxSize()
                                 .background(Brush.verticalGradient(listOf(tint, Color.Transparent)))
                                 .padding(22.dp),
                         ) {
-                            when (p) {
+                            if (movingNow && (p == Screen.CONNECT || p == Screen.APPS || p == Screen.PROJECTION)) {
+                                T("Park to open ${p.label}", 18, C.dim)
+                            } else when (p) {
                                 Screen.TRIPS -> TripsPanel(s)
                                 Screen.PHONE -> PhonePanel()
                                 Screen.PROJECTION -> ProjectionPanel(s)
@@ -248,12 +254,17 @@ private fun Home(s: AppSettings) {
             enter = fadeIn(tween(220)) + scaleIn(spring(0.9f, 400f), initialScale = 0.96f),
             exit = fadeOut(tween(160)),
         ) {
-            SettingsScreen(s, Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 94.dp)) {
+            if (movingNow) Box(Modifier.fillMaxSize().padding(100.dp).card().blockTouches(), contentAlignment = Alignment.Center) {
+                Btn("Park to change settings  ·  Back", height = 64.dp) { screen = Screen.MUSIC }
+            } else SettingsScreen(s, Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 94.dp)) {
                 screen = Screen.MUSIC
             }
         }
 
-        Dock(screen, Modifier.align(Alignment.BottomStart)) { screen = it }
+        Dock(screen, Modifier.align(Alignment.BottomStart)) {
+            expanded = it == Screen.MUSIC && !(screen == Screen.MUSIC && expanded)
+            screen = it
+        }
 
         val call by PhoneRepo.call.collectAsStateWithLifecycle()
         call?.let { CallCard(it, Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 64.dp, bottom = 94.dp).width(420.dp).fillMaxHeight()) }
@@ -348,6 +359,7 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onOpen: (Screen) -> Unit)
         val driver by Drivers.active.collectAsStateWithLifecycle()
         if (drivers.size > 1) Box(Modifier.tap("Driver: ${driver.name}. Change driver") { Drivers.asking.value = true }) { Avatar(driver, 40) }
         T(clock, 18, weight = FontWeight.SemiBold)
+        DueBadge(s)
         Row(
             Modifier
                 .height(44.dp)

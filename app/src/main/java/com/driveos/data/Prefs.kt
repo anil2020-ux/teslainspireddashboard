@@ -98,6 +98,10 @@ object Prefs {
     fun totalMiles(): Double = sp.getFloat("total_miles", 0f).toDouble()
     fun setTotalMiles(v: Double) { sp.edit().putFloat("total_miles", v.toFloat()).apply() }
 
+    // Store only per-driver overrides of the phone's starred contact rows.
+    fun favorite(id: Long, starred: Boolean) = me.getBoolean("favorite_$id", starred)
+    fun setFavorite(id: Long, favorite: Boolean) { me.edit().putBoolean("favorite_$id", favorite).apply() }
+
     fun recentPlaces(): String = me.getString("recent_places", "[]") ?: "[]"
     fun setRecentPlaces(json: String) { me.edit().putString("recent_places", json).apply() }
 

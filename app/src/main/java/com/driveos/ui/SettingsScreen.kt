@@ -326,6 +326,7 @@ private fun VehicleTab(s: AppSettings) {
             }
         }
     }
+    GarageSettings(VehicleMath.odometer(s, sum.totalMiles))
     SettingRow("Show miles left on dashboard", "Estimated from fill-ups, tank size and mpg") {
         Toggle(s.showRange, "Show miles left on dashboard") { on -> Prefs.update { it.copy(showRange = on) } }
     }
