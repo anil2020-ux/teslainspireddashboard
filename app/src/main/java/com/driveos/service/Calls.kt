@@ -21,7 +21,7 @@ import com.driveos.MainActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 
 data class CallInfo(val name: String, val number: String, val ringing: Boolean, val status: String, val since: Long)
-data class Person(val name: String, val number: String)
+data class Person(val name: String, val number: String, val id: Long, val starred: Boolean)
 data class Recent(val name: String, val number: String, val type: Int, val time: Long)
 
 /** Android hands every call to this service while DriveOS is the phone app. */
@@ -124,9 +124,10 @@ object PhoneRepo {
         val p = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
         val out = ArrayList<Person>()
         c.contentResolver.query(
-            p, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null,
+            p, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.CommonDataKinds.Phone._ID, ContactsContract.CommonDataKinds.Phone.STARRED), null, null,
             "${ContactsContract.CommonDataKinds.Phone.STARRED} DESC, ${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} COLLATE NOCASE ASC",
-        )?.use { while (it.moveToNext()) out += Person(it.getString(0) ?: continue, it.getString(1) ?: continue) }
+        )?.use { while (it.moveToNext()) out += Person(it.getString(0) ?: continue, it.getString(1) ?: continue, it.getLong(2), it.getInt(3) != 0) }
         return out.distinctBy { it.name + it.number.filter(Char::isDigit) }
     }
 

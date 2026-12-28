@@ -28,7 +28,7 @@ data class TripSummary(
     val week: Double = 0.0,
     val month: Double = 0.0,
     val last7: List<DayMiles> = emptyList(),
-    val recent: List<Trip> = emptyList(),
+    val weekDriveSec: Long = 0,
     val monthDriveSec: Long = 0,
     val totalMiles: Double = 0.0,
 )
@@ -127,7 +127,7 @@ object TripsRepo {
                 week = milesBetween(weekStart, Long.MAX_VALUE),
                 month = milesBetween(monthStart, Long.MAX_VALUE),
                 last7 = days,
-                recent = query("SELECT * FROM trips ORDER BY start DESC LIMIT 20", emptyArray()),
+                weekDriveSec = secondsBetween(weekStart, Long.MAX_VALUE),
                 monthDriveSec = secondsBetween(monthStart, Long.MAX_VALUE),
                 totalMiles = total,
             )

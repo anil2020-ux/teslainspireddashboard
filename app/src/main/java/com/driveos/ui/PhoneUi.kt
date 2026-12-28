@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -39,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.driveos.data.Prefs
+import com.driveos.data.Drivers
 import com.driveos.service.CallInfo
 import com.driveos.service.PhoneRepo
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +70,11 @@ private fun Keys(size: Int, onKey: (String) -> Unit) {
 @Composable
 fun PhonePanel() {
     val context = LocalContext.current
-    var tab by remember { mutableIntStateOf(0) }
+    val moving = carMoving()
+    val driver by Drivers.active.collectAsStateWithLifecycle()
+    val activeCall by PhoneRepo.call.collectAsStateWithLifecycle()
+    var tab by remember(driver.id) { mutableIntStateOf(3) }
+    val selected = if (moving && tab != 1) 3 else tab
     var number by remember { mutableStateOf("") }
     var ready by remember { mutableStateOf(PhoneRepo.isPhoneApp(context)) }
     var tick by remember { mutableIntStateOf(0) }
@@ -86,14 +93,17 @@ fun PhonePanel() {
     fun call(n: String) {
         if (n.isBlank()) { context.toast("Enter a number first"); return }
         if (ready) { if (!PhoneRepo.dial(context, n)) context.toast("Couldn't start the call"); return }
+        if (moving) { context.toast("Park to set up calling"); return }
         val i = PhoneRepo.setupIntent(context)
         if (i == null) context.toast("This device has no calling of its own. See the note on the Phone screen.")
         else { pending = n; try { role.launch(i) } catch (_: Exception) { context.toast("This device won't let apps handle calls") } }
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Tabs(listOf("Keypad", "Recents", "Contacts"), tab) { tab = it }
-        if (!ready && tab == 0) {
+        val choices = if (moving) listOf(3, 1) else listOf(3, 1, 2, 0)
+        val labels = listOf("Keypad", "Recents", "Contacts", "Favorites")
+        Tabs(choices.map { labels[it] }, choices.indexOf(selected)) { tab = choices[it] }
+        if (!ready && selected == 0) {
             val can = remember(tick) { PhoneRepo.setupIntent(context) != null }
             if (can) Row(
                 Modifier.fillMaxWidth().tap { pending = null; PhoneRepo.setupIntent(context)?.let { role.launch(it) } }
@@ -101,7 +111,7 @@ fun PhonePanel() {
             ) { T("Keep calls on this screen", 14, modifier = Modifier.weight(1f)); T("Set up", 14, weight = FontWeight.SemiBold) }
             else T("Calling here needs a device with its own phone service. On many car units it lives inside the maker's Bluetooth app.", 13, C.dim)
         }
-        when (tab) {
+        when (selected) {
             0 -> {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     T(number.ifEmpty { "Enter a number" }, if (number.isEmpty()) 17 else if (number.length > 12) 24 else 30, if (number.isEmpty()) C.dim else C.text, FontWeight.Medium, maxLines = 1)
@@ -114,11 +124,12 @@ fun PhonePanel() {
                 }
             }
             1 -> {
-                val list by produceState(emptyList<com.driveos.service.Recent>(), tick) { value = withContext(Dispatchers.IO) { PhoneRepo.recents(context) } }
-                if (!PhoneRepo.has(context, Manifest.permission.READ_CALL_LOG)) Ask("Allow call history to see recent calls here.") { perms.launch(PhoneRepo.permissions) }
+                val list by produceState(emptyList<com.driveos.service.Recent>(), tick, activeCall != null) { value = withContext(Dispatchers.IO) { PhoneRepo.recents(context) } }
+                if (moving && !PhoneRepo.has(context, Manifest.permission.READ_CALL_LOG)) T("Park to enable recent calls", 16, C.dim)
+                else if (!PhoneRepo.has(context, Manifest.permission.READ_CALL_LOG)) Ask("Allow call history to see recent calls here.") { perms.launch(PhoneRepo.permissions) }
                 else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (list.isEmpty()) item { T("No recent calls", 15, C.dim) }
-                    items(list) { r ->
+                    items(if (moving) list.take(5) else list) { r ->
                         val kind = when (r.type) { CallLog.Calls.MISSED_TYPE -> "Missed"; CallLog.Calls.OUTGOING_TYPE -> "Outgoing"; CallLog.Calls.REJECTED_TYPE -> "Declined"; else -> "Incoming" }
                         PersonRow(r.name, "$kind · ${DateUtils.getRelativeTimeSpanString(r.time)}", kind == "Missed") { call(r.number) }
                     }
@@ -127,13 +138,39 @@ fun PhonePanel() {
             else -> {
                 var q by remember { mutableStateOf("") }
                 val list by produceState(emptyList<com.driveos.service.Person>(), tick) { value = withContext(Dispatchers.IO) { PhoneRepo.contacts(context) } }
-                if (!PhoneRepo.has(context, Manifest.permission.READ_CONTACTS)) Ask("Allow contacts to call people by name.") { perms.launch(PhoneRepo.permissions) }
-                else {
-                    Input(q, "Search contacts") { q = it }
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val shown = list.filter { it.name.contains(q, true) || it.number.contains(q) }
-                        if (shown.isEmpty()) item { T("No contacts found", 15, C.dim) }
-                        items(shown) { p -> PersonRow(p.name, p.number, false) { call(p.number) } }
+                if (!PhoneRepo.has(context, Manifest.permission.READ_CONTACTS)) {
+                    if (moving) T("Park to enable contacts", 16, C.dim)
+                    else Ask("Allow contacts to see favorites and call by name.") { perms.launch(PhoneRepo.permissions) }
+                } else {
+                    val favorites = selected == 3
+                    val stars = remember(list, driver.id) {
+                        mutableStateMapOf<Long, Boolean>().apply {
+                            list.forEach { put(it.id, Prefs.favorite(it.id, it.starred)) }
+                        }
+                    }
+                    val shown = if (favorites) list.filter { stars[it.id] == true }
+                        else list.filter { it.name.contains(q, true) || it.number.contains(q) }
+                    if (!favorites) Input(q, "Search contacts") { q = it }
+                    if (shown.isEmpty() && favorites && !moving) {
+                        T("Star contacts for one-tap calling.", 16, C.dim)
+                        Btn("Choose contacts", Modifier.fillMaxWidth(), height = 62.dp) { tab = 2 }
+                    } else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (shown.isEmpty()) item { T(if (moving) "No favorites" else "No contacts found", 15, C.dim) }
+                        items(if (moving) shown.take(5) else shown, key = { it.id }) { p ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.weight(1f)) { PersonRow(p.name, p.number, false) { call(p.number) } }
+                                if (!moving) {
+                                    val saved = stars[p.id] == true
+                                    Box(Modifier.size(62.dp).clip(CircleShape).background(C.tile)
+                                        .tap(if (saved) "Remove favorite" else "Add favorite") {
+                                            Prefs.setFavorite(p.id, !saved)
+                                            stars[p.id] = !saved
+                                        }, contentAlignment = Alignment.Center) {
+                                        T(if (saved) "★" else "☆", 28, if (saved) C.amber else C.dim)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -172,7 +209,8 @@ private fun PersonRow(name: String, detail: String, red: Boolean, onCall: () -> 
 fun CallCard(c: CallInfo, modifier: Modifier) {
     val muted by PhoneRepo.muted.collectAsStateWithLifecycle()
     val speaker by PhoneRepo.speaker.collectAsStateWithLifecycle()
-    var pad by remember { mutableStateOf(false) }
+    val moving = carMoving()
+    var pad by remember(moving) { mutableStateOf(false) }
     val time by produceState("", c.since, c.status) {
         while (true) {
             val s = if (c.since > 0) (System.currentTimeMillis() - c.since) / 1000 else 0
@@ -196,7 +234,7 @@ fun CallCard(c: CallInfo, modifier: Modifier) {
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    listOf(Triple(Ic.muted, "Mute", muted), Triple(Ic.apps, "Keypad", pad), Triple(Ic.sound, "Speaker", speaker)).forEach { (icon, label, on) ->
+                    listOf(Triple(Ic.muted, "Mute", muted), Triple(Ic.apps, "Keypad", pad), Triple(Ic.sound, "Speaker", speaker)).filterNot { moving && it.second == "Keypad" }.forEach { (icon, label, on) ->
                         Labeled(label) {
                             IconBtn(icon, label, size = 68.dp, iconSize = 28.dp, corner = 34.dp, background = if (on) Color.White else C.button, tint = if (on) C.dock else C.text) {
                                 when (label) { "Mute" -> PhoneRepo.toggleMute(); "Keypad" -> pad = !pad; else -> PhoneRepo.toggleSpeaker() }

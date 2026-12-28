@@ -86,7 +86,7 @@ class DriveService : Service(), LocationListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        TripTracker.finish()
+        TripTracker.finish(this)
         try { lm.removeUpdates(this) } catch (_: Exception) {}
         main.removeCallbacks(work)
         gpsThread.quitSafely()
@@ -165,7 +165,7 @@ class DriveService : Service(), LocationListener {
 
     private fun useFix(fix: Fix) {
         CarFeaturesRepo.onFix(this, fix)
-        TripTracker.onFix(fix)
+        TripTracker.onFix(this, fix)
         NavRepo.onFix(fix)
         SpeedLimitRepo.onFix(fix, scope)
         DriveState.overLimit.value = alerts.update(

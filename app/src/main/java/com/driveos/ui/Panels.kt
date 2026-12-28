@@ -96,7 +96,8 @@ private fun Tile(modifier: Modifier = Modifier, content: @Composable () -> Unit)
 // ---------------------------------------------------------------- Music
 
 @Composable
-fun MusicPanel(onConnect: () -> Unit = {}) {
+fun MusicPanel(expanded: Boolean, toggle: () -> Unit, onConnect: () -> Unit) {
+    val moving = carMoving()
     val context = LocalContext.current
     val np by MediaRepo.nowPlaying.collectAsStateWithLifecycle()
     val access by MediaRepo.hasAccess.collectAsStateWithLifecycle()
@@ -106,7 +107,7 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
     val bitChord = remember { BitChordBridge.isInstalled(context) }
     var browsing by rememberSaveable { mutableStateOf(false) }
     val voice by CarFeaturesRepo.voiceMusic.collectAsStateWithLifecycle()
-    LaunchedEffect(voice) { if (voice != null) browsing = true }
+    LaunchedEffect(voice) { if (voice != null && !moving) browsing = true }
     // Ready before you press anything, so Play can carry on where you left off
     LaunchedEffect(bitChord, phone) { if (bitChord && !phone) BitChordLibrary.connect(context.applicationContext) }
 
@@ -114,6 +115,7 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
     LaunchedEffect(Unit) { while (true) { MediaRepo.start(context.applicationContext); delay(if (MediaRepo.hasAccess.value) 5000 else 1000) } }
 
     if (!access) {
+        if (moving) { T("Park to set up music", 20, modifier = Modifier.padding(28.dp)); return }
         Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PanelTitle("Music")
             T("To show and control what's playing, turn on notification access for DriveOS. You only do this once.", 15, C.dim)
@@ -151,14 +153,21 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
     val base by animateColorAsState(remember(art) { ambient(art) }, tween(600), label = "ambient")
     var showQueue by rememberSaveable { mutableStateOf(false) }
     // The queue gets the whole card to itself, so nothing sits on top of the cover
+    LaunchedEffect(moving) { if (moving) { browsing = false; showQueue = false } }
     BackHandler(showQueue) { showQueue = false }
-    if (browsing && !phone) { BitChordView(base) { browsing = false }; return }
-    if (showQueue && n != null) {
+    if (!moving && browsing && !phone) { BitChordView(base) { browsing = false }; return }
+    if (!moving && showQueue && n != null) {
         QueueView(n, base) { showQueue = false }
         return
     }
-    Box(Modifier.fillMaxSize().background(base)) {
-        if (art != null) {
+    Box(Modifier.fillMaxSize().background(base).tap("Resize player", onClick = toggle)) {
+        if (expanded) {
+            Box(Modifier.padding(26.dp).size(510.dp).clip(RoundedCornerShape(24.dp))
+                .background(C.tile), contentAlignment = Alignment.Center) {
+                if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Glyph(Ic.music, 156.dp, LocalAccent.current)
+            }
+        } else if (art != null) {
             Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxWidth().height(400.dp), contentScale = ContentScale.Crop)
         } else {
             Box(
@@ -167,18 +176,19 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
                 contentAlignment = Alignment.Center,
             ) { Glyph(Ic.music, 88.dp, Color(0xB3FFFFFF)) }
         }
-        Box(
+        if (!expanded) Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(0f to Color.Transparent, 0.32f to base.copy(alpha = 0.05f), 0.6f to base.copy(alpha = 0.93f), 0.7f to base),
             ),
         )
-        Column(Modifier.align(Alignment.TopCenter).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val content = Modifier.padding(start = if (expanded) 552.dp else 0.dp)
+        Column(content.align(Alignment.TopCenter).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.clip(CircleShape).background(Color(0xB20B1016))) {
                 Tabs(listOf("This device", "Phone"), if (phone) 1 else 0) {
                     MediaRepo.switchSource(context.applicationContext, if (it == 1) "Phone" else "BitChord")
                 }
             }
-            if (bitChord && !phone) Row(
+            if (!moving && bitChord && !phone) Row(
                 Modifier.fillMaxWidth().tap("Search for music") { browsing = true }
                     .clip(RoundedCornerShape(18.dp)).background(Color(0xCC0B1016)).padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -188,15 +198,15 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
             }
         }
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 24.dp),
+            content.fillMaxSize().padding(horizontal = 26.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
         ) {
             Column {
-                T(n?.title ?: "Nothing playing", 26, weight = FontWeight.SemiBold, maxLines = 1)
+                T(n?.title ?: "Nothing playing", if (expanded) 36 else 26, weight = FontWeight.SemiBold, maxLines = 1)
                 T(n?.artist ?: when {
                     n != null -> " "
                     phone -> "Connect your phone over Bluetooth, then press play on it"
-                    bitChord -> "Search above to pick a song"
+                    bitChord && !moving -> "Search above to pick a song"
                     else -> "Start music in any app"
                 }, 16, Color(0xD9FFFFFF), maxLines = 1)
             }
@@ -232,7 +242,7 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
             }
             // One quiet line: the next song. Tap for the rest.
             val next = n?.queue?.firstOrNull()
-            if (n != null && n.queue.isNotEmpty()) Row(
+            if (!moving && n != null && n.queue.isNotEmpty()) Row(
                 Modifier.fillMaxWidth().tap("Show up next") { showQueue = true }
                     .clip(RoundedCornerShape(18.dp)).background(C.tile).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -241,8 +251,12 @@ fun MusicPanel(onConnect: () -> Unit = {}) {
                 T(next?.title ?: "", 15, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
                 T("${n.queue.size}", 13, C.dim)
             }
-            if (phone && n == null) Btn("Bluetooth", Modifier.fillMaxWidth(), height = 46.dp) { onConnect() }
+            if (!moving && phone && n == null) Btn("Bluetooth", Modifier.fillMaxWidth(), height = 46.dp) { onConnect() }
         }
+        Btn(if (expanded) "Minimize" else "Full screen",
+            Modifier.align(if (expanded) Alignment.TopStart else Alignment.TopEnd)
+                .padding(start = 40.dp, top = if (expanded) 40.dp else 142.dp, end = 16.dp),
+            background = Color(0xDD101318), height = 50.dp, onClick = toggle)
     }
 }
 
@@ -463,56 +477,91 @@ fun TripsPanel(s: AppSettings) {
     val scope = rememberCoroutineScope()
     val sum by TripsRepo.summary.collectAsStateWithLifecycle()
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PanelTitle("Trips", VehicleMath.odometer(s, sum.totalMiles)?.let { "Odometer ~" + Fmt.dist(it, s, 0) })
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat("Today", Fmt.dist(sum.today, s), Modifier.weight(1f))
-            Stat("This week", Fmt.dist(sum.week, s), Modifier.weight(1f))
-            Stat("This month", Fmt.dist(sum.month, s), Modifier.weight(1f))
-        }
-        Tile(Modifier.fillMaxWidth()) {
-            val top = (sum.last7.maxOfOrNull { it.miles } ?: 0.0).coerceAtLeast(1.0)
-            Row(Modifier.fillMaxWidth().height(130.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                sum.last7.forEach { d ->
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Bottom,
-                    ) {
-                        T("%.0f".format(Locale.US, if (s.metric) d.miles * 1.609344 else d.miles), 12, C.dim)
-                        Box(
-                            Modifier.fillMaxWidth().height((3 + 84 * d.miles / top).dp)
-                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(if (d.label == "Today") LocalAccent.current else Color(0xFF55606C)),
-                        )
-                        T(d.label, 12, C.dim, maxLines = 1)
+    val moving = carMoving()
+    val price = context.gasPrice()
+    fun cost(miles: Double) = if (price > 0 && s.mpg > 0) "$%.2f".format(miles / s.mpg * price) else "—"
+    LaunchedEffect(Unit) { TripsRepo.refresh() }
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Column(Modifier.width(396.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PanelTitle("Trips", VehicleMath.odometer(s, sum.totalMiles)?.let { "Odometer  " + Fmt.dist(it, s, 0) })
+            T(Fmt.dist(sum.today, s) + " today", 30, LocalAccent.current, FontWeight.SemiBold)
+            Tile(Modifier.fillMaxWidth()) {
+                val top = (sum.last7.maxOfOrNull { it.miles } ?: 0.0).coerceAtLeast(1.0)
+                Row(Modifier.fillMaxWidth().height(130.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sum.last7.forEach { d ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom,
+                        ) {
+                            T("%.0f".format(Locale.US, if (s.metric) d.miles * 1.609344 else d.miles), 12, C.dim)
+                            Box(
+                                Modifier.fillMaxWidth().height((3 + 84 * d.miles / top).dp)
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .background(if (d.label == "Today") LocalAccent.current else Color(0xFF55606C)),
+                            )
+                            T(d.label, 12, C.dim, maxLines = 1)
+                        }
                     }
                 }
             }
-        }
-        T("Driving time this month: ${hm(sum.monthDriveSec)}", 13, C.dim)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (sum.recent.isEmpty()) item { T("Trips show up here after your first drive.", 15, C.dim) }
-            items(sum.recent, key = { it.id }) { t ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        T(DateFormat.format(if (s.clock24) "EEE MMM d, H:mm" else "EEE MMM d, h:mm a", Date(t.start)).toString(), 15)
-                        T("${hm(t.movingSec)} · top ${Fmt.speed(t.maxMph.toFloat(), s)} ${Fmt.speedUnit(s)}", 13, C.dim)
-                    }
-                    T(Fmt.dist(t.miles, s), 16, weight = FontWeight.SemiBold)
+            listOf(Triple("This week", sum.week, sum.weekDriveSec),
+                Triple("This month", sum.month, sum.monthDriveSec)).forEach { (label, miles, seconds) ->
+                Tile(Modifier.fillMaxWidth()) {
+                    PanelTitle(label, hm(seconds))
+                    T("${Fmt.dist(miles, s)}   ·   ${cost(miles)}", 20, weight = FontWeight.SemiBold)
                 }
             }
+            ParkingDistance(s)
         }
-        Btn("Export CSV", Modifier.fillMaxWidth()) {
-            scope.launch {
-                val where = withContext(Dispatchers.IO) { runCatching { saveTrips(context) }.getOrNull() }
-                context.toast(if (where != null) "Trips saved to $where" else "Couldn't save the file")
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T("Drive history", 26, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (!moving) Btn("Export CSV", Modifier.width(150.dp), height = 54.dp) {
+                    scope.launch {
+                        val where = withContext(Dispatchers.IO) { runCatching { saveTrips(context) }.getOrNull() }
+                        context.toast(if (where != null) "Trips saved to $where" else "Couldn't save the file")
+                    }
+                }
+            }
+            if (moving) {
+                T("Park to review individual drives.", 18, C.dim)
+                return@Column
+            }
+            val history by produceState<List<com.driveos.data.Trip>?>(null, sum) {
+                value = withContext(Dispatchers.IO) { TripsRepo.all() }
+            }
+            T(if (price > 0) "Fuel estimates at $%.3f/gal and %.1f mpg".format(price, s.mpg)
+                else "Set a gas price in Settings → Vehicle to estimate costs.", 15, C.dim)
+            TripLine(listOf("Departure", "Distance", "Drive time", "Avg speed", "Est. gas"), true)
+            val rows = history
+            if (rows == null) T("Loading drives…", 16, C.dim)
+            else if (rows.isEmpty()) T("Your first drive will appear here.", 16, C.dim)
+            else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(rows, key = { it.id }) { t ->
+                    val stamp = DateFormat.format(if (s.clock24) "MMM d, yyyy  HH:mm" else "MMM d, yyyy  h:mm a", Date(t.start))
+                    val avg = if (t.movingSec == 0L) "—" else
+                        Fmt.speed((t.miles * 3600 / t.movingSec).toFloat(), s) + " " + Fmt.speedUnit(s)
+                    TripLine(listOf(stamp.toString(), Fmt.dist(t.miles, s), hm(t.movingSec), avg, cost(t.miles)))
+                }
             }
         }
     }
 }
 
-private fun hm(sec: Long): String = if (sec >= 3600) "${sec / 3600} h ${sec / 60 % 60} min" else "${sec / 60} min"
+@Composable
+private fun TripLine(fields: List<String>, header: Boolean = false) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        .background(if (header) Color.Transparent else C.tile)
+        .padding(horizontal = 16.dp, vertical = if (header) 2.dp else 20.dp)) {
+        fields.forEachIndexed { i, field ->
+            T(field, if (header) 14 else 16, if (header) C.dim else if (i == 4) LocalAccent.current else C.text,
+                modifier = Modifier.weight(if (i == 0) 1.85f else 1f))
+        }
+    }
+}
+
+private fun hm(sec: Long): String = if (sec >= 3600) "${sec / 3600} h ${sec / 60 % 60} min" else if (sec < 60) "$sec sec" else "${sec / 60} min"
 
 /** Saves without opening a file app. Returns where it went. */
 private fun saveTrips(c: android.content.Context): String {

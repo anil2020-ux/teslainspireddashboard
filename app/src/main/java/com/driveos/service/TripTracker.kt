@@ -1,5 +1,6 @@
 package com.driveos.service
 
+import android.content.Context
 import android.location.Location
 import com.driveos.data.Fix
 import com.driveos.data.TripsRepo
@@ -25,7 +26,7 @@ object TripTracker {
 
     val active: Boolean get() = tripId >= 0
 
-    fun onFix(f: Fix) {
+    fun onFix(context: Context, f: Fix) {
         if (f.accuracy > 35f) return
         val now = f.time
         val prev = last
@@ -35,7 +36,7 @@ object TripTracker {
             val dtMs = now - prev.time
             if (dtMs <= 0) return
             if (dtMs > STOP_AFTER_MS) {
-                if (tripId >= 0) endTrip(prev.time)
+                if (tripId >= 0) endTrip(context, prev.time, prev)
                 stillSince = 0L
                 return
             }
@@ -61,13 +62,13 @@ object TripTracker {
         if (f.speedMps > 1.0f) stillSince = 0L else if (stillSince == 0L) stillSince = now
 
         if (tripId >= 0) {
-            if (stillSince > 0 && now - stillSince > STOP_AFTER_MS) endTrip(now)
+            if (stillSince > 0 && now - stillSince > STOP_AFTER_MS) endTrip(context, now, f)
             else if (now - lastSave > SAVE_EVERY_MS) save(now)
         }
     }
 
-    fun finish() {
-        if (tripId >= 0) endTrip(System.currentTimeMillis())
+    fun finish(context: Context) {
+        if (tripId >= 0) endTrip(context, System.currentTimeMillis(), last)
         TripsRepo.flushTotal()
     }
 
@@ -85,7 +86,9 @@ object TripTracker {
         TripsRepo.refresh()
     }
 
-    private fun endTrip(now: Long) {
+    private fun endTrip(context: Context, now: Long, endpoint: Fix?) {
+        // Keep the early stop snapshot for power loss, then finalize at the last good fix.
+        if (endpoint != null && tripMiles >= MIN_TRIP_MILES) CarFeaturesRepo.saveParked(context, endpoint)
         if (tripMiles < MIN_TRIP_MILES) TripsRepo.delete(tripId)
         else TripsRepo.update(tripId, now, tripMiles, maxMph.toDouble(), movingMs / 1000)
         tripId = -1
