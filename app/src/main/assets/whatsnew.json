@@ -1,5 +1,15 @@
 [
   {
+    "code": 24,
+    "name": "0.10.4",
+    "features": [
+      "Add a stop by address or place name, then change or remove it with Edit stop",
+      "Cleaner black map with defined road edges and narrower ramps",
+      "Smaller stop signs and traffic lights",
+      "Delete recent searches one at a time, or clear them all"
+    ]
+  },
+  {
     "code": 23,
     "name": "0.10.3",
     "features": [
