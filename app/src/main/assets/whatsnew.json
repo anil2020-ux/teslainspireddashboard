@@ -5,7 +5,10 @@
     "features": [
       "The car now stays on the road line instead of drifting beside it",
       "On a route, only your route shows traffic (yellow or red), and arrival times are green, yellow or red",
-      "Light map by day, black after sunset, and the screen dims at night (Settings to change)"
+      "Light map by day, black after sunset, and the screen dims at night (Settings to change)",
+      "Maintenance reminders for oil, tires, registration and insurance",
+      "Trip history with weekly and monthly totals",
+      "Phone favorites, parked car distance and a bigger music player"
     ]
   },
   {
