@@ -33,7 +33,7 @@ LAT=$(awk "BEGIN{print 30.2672+0.012}")
 PARK=$!
 sleep 6
 dt 58 40; shot search
-rt 260 188; adb shell input text "zilk"; sleep 4; shot suggestions
+tapText "Address, store or city"; adb shell input text "zilk"; sleep 5; shot suggestions
 rt 226 175; sleep 12; shot choose
 dt 280 125; sleep 3; shot route-parked
 kill $PARK 2>/dev/null || true
