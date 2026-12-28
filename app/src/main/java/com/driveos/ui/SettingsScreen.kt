@@ -328,6 +328,9 @@ private fun VehicleTab(s: AppSettings) {
     SettingRow("Show gas mileage on dashboard", "The mpg you typed above") {
         Toggle(s.showMpg, "Show gas mileage on dashboard") { on -> Prefs.update { it.copy(showMpg = on) } }
     }
+    SettingRow("Show odometer on dashboard", "Your dash reading plus miles driven since") {
+        Toggle(s.showOdo, "Show odometer on dashboard") { on -> Prefs.update { it.copy(showOdo = on) } }
+    }
     SettingRow("Low fuel warning", "Range card turns amber under 40 mi") {
         Toggle(s.lowFuelAlert, "Low fuel warning") { on -> Prefs.update { it.copy(lowFuelAlert = on) } }
     }

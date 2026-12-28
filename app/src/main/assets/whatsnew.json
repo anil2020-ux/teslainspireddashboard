@@ -1,5 +1,12 @@
 [
   {
+    "code": 18,
+    "name": "0.9.8",
+    "features": [
+      "Odometer on the drive card, under the gas (switch it off in Settings > Vehicle)"
+    ]
+  },
+  {
     "code": 17,
     "name": "0.9.7",
     "features": [

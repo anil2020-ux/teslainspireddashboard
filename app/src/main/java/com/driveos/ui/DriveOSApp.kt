@@ -414,9 +414,25 @@ private fun DriveCard(s: AppSettings, modifier: Modifier, onSetLimit: () -> Unit
             if (s.showSign) LimitSign(limit, over, s, onSetLimit)
         }
         road?.let { T(it, 15, C.dim, FontWeight.Medium, maxLines = 1) }
-        if (s.showRange || s.showMpg) {
+        if (s.showRange || s.showMpg || s.showOdo) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF)))
-            GasLine(s)
+            if (s.showRange || s.showMpg) GasLine(s)
+            if (s.showOdo) OdoLine(s)
+        }
+    }
+}
+
+/** Total miles on the car: the dash reading you typed in, plus what's been driven since. */
+@Composable
+private fun OdoLine(s: AppSettings) {
+    val summary by TripsRepo.summary.collectAsStateWithLifecycle()
+    val miles = VehicleMath.odometer(s, summary.totalMiles)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Glyph(Ic.odo, 20.dp, C.dim)
+        if (miles == null) T("Set odometer in Settings", 14, C.dim, FontWeight.Medium)
+        else {
+            T(Fmt.dist(miles, s, 0), 18, C.text, FontWeight.SemiBold, Modifier.weight(1f))
+            T("odometer", 14, C.dim, FontWeight.Medium)
         }
     }
 }
