@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import com.driveos.service.Lane
+import com.driveos.service.Landmarks
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -118,6 +119,8 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
                     label = "step",
                 ) { words -> T(words, 28, weight = FontWeight.SemiBold, maxLines = 2) }
                 if (!n.arrived) HighwaySign(step)
+                val mark by Landmarks.current.collectAsStateWithLifecycle()
+                if (!n.arrived) mark?.let { T(it.cue, 22, accent, FontWeight.SemiBold, maxLines = 1) }
                 // Which lane to be in, from about a mile before the turn
                 // An exit with no lane data still shows the choice: carry on, or take it
                 val lanes = step.lanes.takeIf { it.size > 1 } ?: if (!step.leaving) emptyList() else {
@@ -360,6 +363,14 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             T("Voice directions", 15, modifier = Modifier.weight(1f))
             Toggle(s.voiceNav, "Voice directions") { on -> Prefs.update { it.copy(voiceNav = on) } }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T("Landmarks at turns", 15, modifier = Modifier.weight(1f))
+            Toggle(s.landmarks, "Landmarks at turns") { on -> Prefs.update { it.copy(landmarks = on) } }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T("Trip facts on long drives", 15, modifier = Modifier.weight(1f))
+            Toggle(s.tripFacts, "Trip facts on long drives") { on -> Prefs.update { it.copy(tripFacts = on) } }
         }
         if (s.voiceNav) Row(verticalAlignment = Alignment.CenterVertically) {
             T("Warnings only, no turns", 15, modifier = Modifier.weight(1f))

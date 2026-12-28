@@ -39,6 +39,7 @@ dt 280 125; sleep 3; shot route-parked
 kill $PARK 2>/dev/null || true
 ( for i in $(seq 0 120); do adb emu geo fix -97.7431 "$(awk "BEGIN{print 30.2792+$i*0.00016}")" 150 9 35 >/dev/null; sleep 1; done ) &
 sleep 8; shot route
+for i in 1 2 3 4; do sleep 9; shot "guide-$i"; done
 dt 394 40; shot route-music
 dt 58 40; shot nearby-recent
 tapText "Coffee"; sleep 6; shot nearby-coffee

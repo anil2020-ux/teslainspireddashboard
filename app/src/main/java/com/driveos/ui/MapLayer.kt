@@ -28,6 +28,7 @@ import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.sources.GeoJsonSource
+import com.driveos.service.Landmarks
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
@@ -207,6 +208,9 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             style.addSource(GeoJsonSource("dest"))
             style.addSource(GeoJsonSource("turn"))
             style.addSource(GeoJsonSource("signs"))
+            style.addSource(GeoJsonSource("landmark"))
+            style.addImage("landmark-light", landmarkPin(density.density, s.accent.toInt(), true))
+            style.addImage("landmark-place", landmarkPin(density.density, s.accent.toInt(), false))
             style.addSource(GeoJsonSource("incidents"))
             style.addImage(RoadIncidents.WORK, incidentIcon(density.density, false))
             style.addImage(RoadIncidents.CLOSED, incidentIcon(density.density, true))
@@ -263,6 +267,19 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                 PropertyFactory.iconImage(Expression.get("kind")), PropertyFactory.iconPadding(6f),
                 PropertyFactory.iconPitchAlignment("viewport"),
             ).apply { minZoom = 15.8f })
+            // The place to steer by: a soft glow, an arrow pointing down at it, and its name
+            style.addLayer(CircleLayer("landmark-glow", "landmark").withProperties(
+                PropertyFactory.circleRadius(30f), PropertyFactory.circleColor(s.accent.toInt()),
+                PropertyFactory.circleOpacity(0.35f), PropertyFactory.circleBlur(0.6f),
+            ))
+            style.addLayer(SymbolLayer("landmark-pin", "landmark").withProperties(
+                PropertyFactory.iconImage(Expression.get("kind")), PropertyFactory.iconAnchor("bottom"),
+                PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconPitchAlignment("viewport"),
+                PropertyFactory.textField(Expression.get("name")), PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                PropertyFactory.textSize(14f), PropertyFactory.textAnchor("top"), PropertyFactory.textAllowOverlap(true),
+                PropertyFactory.textColor(0xFFFFFFFF.toInt()), PropertyFactory.textHaloColor(0xFF101216.toInt()),
+                PropertyFactory.textHaloWidth(2f),
+            ))
             style.addLayer(SymbolLayer("incident-markers", "incidents").withProperties(
                 PropertyFactory.iconImage(Expression.get("kind")),
                 PropertyFactory.iconPitchAlignment("viewport"), PropertyFactory.iconAllowOverlap(true),
@@ -344,6 +361,17 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             val pts = stretch(r!!, maxOf(jam.from, driven), jam.to)
             Feature.fromGeometry(LineString.fromLngLats(pts)).apply { addStringProperty("heavy", if (jam.heavy) "yes" else "no") }
         }))
+    }
+
+    val mark by Landmarks.current.collectAsStateWithLifecycle()
+    LaunchedEffect(map, styled, mark) {
+        val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("landmark") ?: return@LaunchedEffect
+        val m = mark
+        if (m == null) src.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>()))
+        else src.setGeoJson(Feature.fromGeometry(Point.fromLngLat(m.lon, m.lat)).apply {
+            addStringProperty("kind", if (m.light) "landmark-light" else "landmark-place")
+            addStringProperty("name", m.name.replaceFirstChar { it.uppercase() })
+        })
     }
 
     // White dot where the next turn is
@@ -543,6 +571,35 @@ private fun ahead(r: Route, from: Double): List<Point> {
 }
 
 /** A small red octagon with STOP on it. */
+/** A badge with an arrow under it, standing on the landmark. */
+private fun landmarkPin(density: Float, accent: Int, light: Boolean): Bitmap {
+    val w = (44 * density).toInt(); val h = (60 * density).toInt()
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val u = w / 44f
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    p.color = 0xFFFFFFFF.toInt(); c.drawCircle(22 * u, 22 * u, 21 * u, p)
+    c.drawPath(android.graphics.Path().apply { moveTo(11 * u, 39 * u); lineTo(33 * u, 39 * u); lineTo(22 * u, 59 * u); close() }, p)
+    p.color = accent; c.drawCircle(22 * u, 22 * u, 18 * u, p)
+    if (light) {
+        p.color = 0xFF101216.toInt(); c.drawRoundRect(15 * u, 8 * u, 29 * u, 36 * u, 6 * u, 6 * u, p)
+        listOf(0xFFE5484D, 0xFFF5A524, 0xFF2FBF71).forEachIndexed { i, color ->
+            p.color = color.toInt(); c.drawCircle(22 * u, (13.5f + i * 8.5f) * u, 3.4f * u, p)
+        }
+    } else {
+        p.color = 0xFFFFFFFF.toInt()
+        c.drawPath(android.graphics.Path().apply {
+            for (i in 0 until 10) {
+                val a = Math.toRadians(i * 36.0 - 90); val r = if (i % 2 == 0) 12.0 else 5.0
+                val x = ((22 + r * Math.cos(a)) * u).toFloat(); val y = ((22 + r * Math.sin(a)) * u).toFloat()
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+            close()
+        }, p)
+    }
+    return bmp
+}
+
 private fun stopSign(density: Float): Bitmap {
     val px = (19 * density).toInt().coerceAtLeast(19)
     val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)

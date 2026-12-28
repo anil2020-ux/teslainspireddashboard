@@ -176,6 +176,8 @@ class DriveService : Service(), LocationListener {
         CarFeaturesRepo.onFix(this, fix)
         TripTracker.onFix(this, fix)
         NavRepo.onFix(fix)
+        Landmarks.update(scope)
+        Narrator.onFix(this, fix, scope)
         SpeedLimitRepo.onFix(fix, scope)
         val settings = Prefs.settings.value
         if (settings.incidentSigns || settings.incidentSound || settings.closureDetours) {

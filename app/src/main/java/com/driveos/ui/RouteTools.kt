@@ -48,6 +48,15 @@ internal fun HighwaySign(step: NavStep) {
 internal fun RouteTools(n: NavState?, s: AppSettings, modifier: Modifier, onSearch: () -> Unit) {
     val school by SpeedLimitRepo.schoolZone.collectAsStateWithLifecycle()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val fact by Narrator.showing.collectAsStateWithLifecycle()
+        fact?.let { f ->
+            Column(Modifier.fillMaxWidth().card().background(C.panel).blockTouches().padding(horizontal = 18.dp, vertical = 10.dp)) {
+                T(f.title, 19, LocalAccent.current, FontWeight.SemiBold, maxLines = 1)
+                T(f.where.replaceFirstChar { it.uppercase() }, 14, C.dim, maxLines = 1)
+                T(f.words, 14, C.text, maxLines = 4)
+                T("From Wikipedia", 10, C.dim)
+            }
+        }
         if (school && s.schoolCard) Notice("School zone", "Watch for children")
         val closure = n?.closureM
         if (closure != null && s.incidentSigns) {
