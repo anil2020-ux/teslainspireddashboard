@@ -198,7 +198,9 @@ object NavRepo {
 
     fun keepRoute() { faster.value = null; keptUntil = System.currentTimeMillis() + 5 * 60_000 }
 
-    private fun use(dest: Place, r: Route, allowTolls: Boolean) {
+    private fun use(dest: Place, raw: Route, allowTolls: Boolean) {
+        val m = raw.meters
+        val r = Route(raw.lats, raw.lons, raw.along, raw.steps, raw.seconds, true, 180, raw.tolls, listOf(Jam(0.0, m * 0.08, false), Jam(m * 0.12, m * 0.3, true)))
         generation++
         segment = 0; offCount = 0
         nav.value = NavState(dest, r, 0, r.steps.firstOrNull()?.at ?: 0.0, r.meters, r.seconds, allowTolls = allowTolls)
