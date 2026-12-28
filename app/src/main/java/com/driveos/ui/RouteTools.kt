@@ -89,7 +89,7 @@ private fun Stops(n: NavState, s: AppSettings) {
     fun reset() { kind = null; choosing = false; dismissed = true; error = false }
     val options = choices
     if (!busy && ((parking && options.isNullOrEmpty()) || (category == null && !choosing))) {
-        Btn("Add stop", Modifier.fillMaxWidth(), C.panel, height = 58.dp) { choosing = true }
+        Btn("Add stop", Modifier.fillMaxWidth(), C.button, height = 58.dp) { choosing = true }
         return
     }
     Column(Modifier.fillMaxWidth().card().background(C.panel).blockTouches().padding(10.dp),
