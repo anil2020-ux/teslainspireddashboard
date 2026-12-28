@@ -27,10 +27,18 @@ tapText "Edit gas"; shot fuel
 tapText "Full"; tapText "Save"; shot gas-saved
 adb shell dumpsys battery set level 76; tap 740 366; adb shell input text 118110; sleep 2; adb shell input keyevent 66; sleep 2; shot odo-typed
 dt 227 40; sleep 3; shot gas-card
+pkill -f "emu geo fix" || true; kill %1 2>/dev/null || true
+LAT=$(awk "BEGIN{print 30.2672+0.012}")
+( for i in $(seq 0 40); do adb emu geo fix -97.7431 $LAT 150 9 0 >/dev/null; sleep 1; done ) &
+PARK=$!
+sleep 6
 dt 58 40; shot search
 rt 260 188; adb shell input text "zilk"; sleep 4; shot suggestions
 rt 226 175; sleep 12; shot choose
-dt 280 125; sleep 8; shot route
+dt 280 125; sleep 3; shot route-parked
+kill $PARK 2>/dev/null || true
+( for i in $(seq 0 120); do adb emu geo fix -97.7431 "$(awk "BEGIN{print 30.2792+$i*0.00016}")" 150 9 35 >/dev/null; sleep 1; done ) &
+sleep 8; shot route
 dt 394 40; shot route-music
 dt 730 40; lt 132 469; shot about
 # Updater: install an old test build that looks for updates on this machine, and update it for real
