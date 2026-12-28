@@ -35,7 +35,9 @@ data class Jam(val from: Double, val to: Double, val heavy: Boolean, val delaySe
 
 /** [lats]/[lons] is the line on the map, [along] the meters from the start at each point. */
 /** [tolls] are the stretches that cost money, in meters from the start. */
-class Route(val lats: DoubleArray, val lons: DoubleArray, val along: DoubleArray, val steps: List<NavStep>, val seconds: Double, val live: Boolean = false, val delaySec: Int = 0, val tolls: List<ClosedFloatingPointRange<Double>> = emptyList(), val jams: List<Jam> = emptyList()) {
+class Route(val lats: DoubleArray, val lons: DoubleArray, val along: DoubleArray, val steps: List<NavStep>, val seconds: Double, val live: Boolean = false, val delaySec: Int = 0, val tolls: List<ClosedFloatingPointRange<Double>> = emptyList(), val jams: List<Jam> = emptyList(),
+    internal val times: List<Pair<Double, Double>> = emptyList()) {
+    internal val timing = RouteTiming(along.lastOrNull() ?: 0.0, seconds, times)
     val meters: Double get() = along.lastOrNull() ?: 0.0
     val toll: Boolean get() = tolls.isNotEmpty()
 
@@ -96,6 +98,7 @@ object NavRepo {
     val tomtomStatus = MutableStateFlow("TomTom live traffic, starts with your next route")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var eta = DriveEta()
     private var segment = 0
     private var offCount = 0
     private var routing = false
@@ -255,10 +258,14 @@ object NavRepo {
         dest: Place, r: Route, allowTolls: Boolean,
         next: Continuation? = nav.value?.continuation,
         parking: Boolean = nav.value?.parking == true,
+        refresh: Boolean = false,
     ) {
         generation++
+        if (!refresh) eta = DriveEta()
         segment = 0; offCount = 0
-        nav.value = NavState(dest, r, 0, r.steps.firstOrNull()?.at ?: 0.0, r.meters, r.seconds, allowTolls = allowTolls, continuation = next, parking = parking)
+        val fix = DriveState.fix.value
+        val initial = if (fix == null) r.seconds else eta.estimate(r.timing, 0.0, fix.time, fix.speedMps, fix.accuracy)
+        nav.value = NavState(dest, r, 0, r.steps.firstOrNull()?.at ?: 0.0, r.meters, initial, allowTolls = allowTolls, continuation = next, parking = parking)
     }
 
     /** The driver has left the line: find a new way from here. */
@@ -299,9 +306,9 @@ object NavRepo {
             if (asked != generation || found == null || found.firstOrNull()?.live != true) return@launch
             val same = found.firstOrNull { sameRoad(it, current) }
             val now = nav.value ?: return@launch
-            if (same != null) use(now.dest, same, now.allowTolls)
+            if (same != null) use(now.dest, same, now.allowTolls, refresh = true)
             val best = found.minByOrNull { it.seconds } ?: return@launch
-            val staying = same?.seconds ?: now.remainSec
+            val staying = same?.seconds ?: current.timing.remaining(current.meters - now.remainM)
             val saves = staying - best.seconds
             if (best !== same && saves >= 180 && System.currentTimeMillis() > keptUntil) {
                 if (faster.value == null) say("There is a route ${(saves / 60).roundToInt()} minutes faster")
@@ -337,7 +344,7 @@ object NavRepo {
         val arrived = remain < 30
         if (arrived && n.continuation != null) { continueDrive(); return }
         val jam = if (arrived) null else jamAhead(r, at)
-        nav.value = n.copy(stepIndex = i, toNextM = toNext, remainM = remain, remainSec = if (r.meters > 0) r.seconds * remain / r.meters else 0.0, arrived = arrived, error = null, jam = jam)
+        nav.value = n.copy(stepIndex = i, toNextM = toNext, remainM = remain, remainSec = if (arrived) 0.0 else eta.estimate(r.timing, at, f.time, f.speedMps, f.accuracy), arrived = arrived, error = null, jam = jam)
         if (arrived) {
             say("You have arrived at ${n.dest.name}")
             val finished = ++generation
@@ -352,7 +359,8 @@ object NavRepo {
         val alert = JamAhead(section.from - at, section.delaySec.takeIf { it > 0 } ?: r.delaySec, total)
         val (lat, lon) = point(r, section.from)
         // Traffic refreshes shift section boundaries. Suppress nearby repeats throughout this drive.
-        if (Prefs.settings.value.voiceNav && warnedJams.none { (a, b) ->
+        val settings = Prefs.settings.value
+        if (settings.voiceNav && settings.jamVoice && warnedJams.none { (a, b) ->
                 kotlin.math.hypot((lat - a) * 110540, (lon - b) * 111320 * cos(Math.toRadians(lat))) < 250
             }) {
             warnedJams += lat to lon
@@ -502,6 +510,10 @@ object NavRepo {
         val along = measure(lat.toDoubleArray(), lon.toDoubleArray())
         val scale = along.last() / sum.getDouble("lengthInMeters").coerceAtLeast(1.0)
         val ins = o.optJSONObject("guidance")?.optJSONArray("instructions") ?: JSONArray()
+        val times = (0 until ins.length()).map { index ->
+            val instruction = ins.getJSONObject(index)
+            instruction.optDouble("routeOffsetInMeters") * scale to instruction.optDouble("travelTimeInSeconds")
+        }
         val steps = (0 until ins.length()).map { ins.getJSONObject(it) }
             .filter { it.optString("maneuver") !in setOf("DEPART", "FOLLOW", "WAYPOINT_REACHED") }
             .map { i ->
@@ -547,7 +559,7 @@ object NavRepo {
                 Lane((0 until dirs.length()).map { arrow(dirs.getString(it)) }, lane.optString("follow").takeIf { it.isNotBlank() }?.let(::arrow))
             })
         }
-        return Route(lat.toDoubleArray(), lon.toDoubleArray(), along, withLanes, sum.getDouble("travelTimeInSeconds"), true, sum.optInt("trafficDelayInSeconds", 0), tolls, jams)
+        return Route(lat.toDoubleArray(), lon.toDoubleArray(), along, withLanes, sum.getDouble("travelTimeInSeconds"), true, sum.optInt("trafficDelayInSeconds", 0), tolls, jams, times)
     }
 
     /** "SLIGHT_RIGHT" (TomTom) or "slight right" (OSRM). */
@@ -577,7 +589,7 @@ object NavRepo {
                     if (match == null) s else s.copy(lanes = match.second.lanes)
                 }
             }
-            Route(r.lats, r.lons, r.along, steps, r.seconds, r.live, r.delaySec, r.tolls, r.jams)
+            Route(r.lats, r.lons, r.along, steps, r.seconds, r.live, r.delaySec, r.tolls, r.jams, r.times)
         }
     }
 
@@ -621,6 +633,8 @@ object NavRepo {
         val scale = along.last() / o.getDouble("distance").coerceAtLeast(1.0)
         val steps = ArrayList<NavStep>()
         var at = 0.0
+        var elapsed = 0.0
+        val times = ArrayList<Pair<Double, Double>>()
         val tolls = ArrayList<ClosedFloatingPointRange<Double>>()
         val legs = o.getJSONArray("legs")
         for (l in 0 until legs.length()) {
@@ -637,10 +651,12 @@ object NavRepo {
                     tolls += at * scale..(at + s.getDouble("distance")) * scale
                 }
                 at += s.getDouble("distance")
+                elapsed += s.optDouble("duration", 0.0)
+                times += at * scale to elapsed
             }
         }
         if (steps.isEmpty()) steps += NavStep("Arrive at ${d.name}", Turn.ARRIVE, along.last())
-        return Route(lat, lon, along, steps, o.getDouble("duration"), tolls = tolls)
+        return Route(lat, lon, along, steps, o.getDouble("duration"), tolls = tolls, times = times)
     }
 
     private fun osrmLanes(s: JSONObject, turn: Turn): List<Lane> {

@@ -39,8 +39,8 @@ internal fun HighwaySign(step: NavStep) {
 internal fun RouteTools(n: NavState?, s: AppSettings, modifier: Modifier) {
     val school by SpeedLimitRepo.schoolZone.collectAsStateWithLifecycle()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (school) Notice("School zone", "Watch for children")
-        n?.jam?.let { jam ->
+        if (school && s.schoolCard) Notice("School zone", "Watch for children")
+        if (s.jamCard) n?.jam?.let { jam ->
             val label = if (jam.routeTotal) "Total route delay" else "Delay"
             Notice("Jam in " + NavRepo.distanceText(jam.meters, s), if (jam.delaySec > 0) "$label  ·  ${jam.delay}" else jam.delay)
         }

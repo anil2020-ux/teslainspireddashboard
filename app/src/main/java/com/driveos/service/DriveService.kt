@@ -168,7 +168,8 @@ class DriveService : Service(), LocationListener {
         TripTracker.onFix(this, fix)
         NavRepo.onFix(fix)
         SpeedLimitRepo.onFix(fix, scope)
-        alerts.schoolZone(SpeedLimitRepo.schoolZone.value, DriveState.alertsMuted.value, Prefs.settings.value.warnVolume)
+        val settings = Prefs.settings.value
+        alerts.schoolZone(SpeedLimitRepo.schoolZone.value, DriveState.alertsMuted.value || !settings.schoolChime, settings.warnVolume)
         DriveState.overLimit.value = alerts.update(
             mph = fix.mph,
             limit = DriveState.speedLimitMph.value,
