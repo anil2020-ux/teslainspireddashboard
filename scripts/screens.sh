@@ -25,7 +25,7 @@ m=re.search(r'text=\"$1\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin
 dt 730 40; tapText "Vehicle"; shot vehicle
 tapText "Edit gas"; shot fuel
 tapText "Full"; tapText "Save"; shot gas-saved
-tap 740 406; adb shell input text 118110; sleep 2; adb shell input keyevent 66; sleep 2; shot odo-typed
+tap 740 366; adb shell input text 118110; sleep 2; adb shell input keyevent 66; sleep 2; shot odo-typed
 dt 227 40; sleep 3; shot gas-card
 dt 58 40; shot search
 rt 260 188; adb shell input text "zilk"; sleep 4; shot suggestions
