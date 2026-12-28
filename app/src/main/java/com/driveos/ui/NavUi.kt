@@ -76,7 +76,7 @@ private fun turnIcon(t: Turn): ImageVector = when (t) {
 
 private fun minutes(sec: Double): String = (sec / 60).roundToInt().coerceAtLeast(1).let { if (it >= 60) "${it / 60} h ${it % 60} min" else "$it min" }
 
-private val turnCard = Color(0xF50B0D10)   // same near-black as the other cards
+private val turnCard = Color(0xF50A0A0A)   // same near-black as the other cards
 
 /** The next turn, big, with the one after it. */
 @Composable
@@ -85,7 +85,8 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
     val step = steps?.getOrNull(n.stepIndex)
     val soon = step != null && !n.arrived && n.toNextM < 150
     val accent = LocalAccent.current
-    val fill by animateColorAsState(if (soon) lerp(accent, Color.Black, 0.4f) else turnCard, tween(350), label = "soon")
+    val mono = s.nightLook == "Black"   // black and white to match the black map
+    val fill by animateColorAsState(if (soon) (if (mono) Color(0xF52E2E2E) else lerp(accent, Color.Black, 0.4f)) else turnCard, tween(350), label = "soon")
     Column(modifier.card().background(fill).blockTouches()) {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (step == null) {
@@ -93,7 +94,7 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
                 T(n.dest.name, 20, C.text, maxLines = 2)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Glyph(turnIcon(if (n.arrived) Turn.ARRIVE else step.turn), 80.dp, if (soon) Color.White else accent)
+                    Glyph(turnIcon(if (n.arrived) Turn.ARRIVE else step.turn), 80.dp, if (soon || mono) Color.White else accent)
                     T(if (n.arrived) "Here" else NavRepo.distanceText(n.toNextM, s), 56, weight = FontWeight.Bold, maxLines = 1)
                 }
                 AnimatedContent(
