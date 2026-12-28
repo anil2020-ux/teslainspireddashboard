@@ -69,9 +69,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object C {
-    val dock = Color(0xFF0B0D10)
-    val panel = Color(0xFF14181D)
-    val line = Color(0xFF262C33)
+    val dock = Color(0xFF000000)
+    val panel = Color(0xFF121212)
+    val line = Color(0xFF262626)
     val tile = Color(0x12FFFFFF)     // see-through, so panels read as one sheet of glass
     val button = Color(0x1CFFFFFF)
     val text = Color(0xFFF2F4F6)
@@ -94,7 +94,7 @@ val Inter = FontFamily(
 /** Inter with fixed-width digits, so speed and clock don't jiggle. */
 val BaseText = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum")
 
-private val glassFill = Brush.verticalGradient(listOf(Color(0xE8191E25), Color(0xE80C0F13)))
+private val glassFill = Brush.verticalGradient(listOf(Color(0xF0141414), Color(0xF0080808)))
 private val glassEdge = Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color(0x08FFFFFF)))
 
 fun Modifier.glass(shape: Shape): Modifier = this.clip(shape).background(glassFill).border(1.dp, glassEdge, shape)

@@ -339,7 +339,7 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onOpen: (Screen) -> Unit)
 
     Row(
         modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(0f to Color(0xF006080A), 0.6f to Color(0xC406080A), 1f to Color.Transparent))
+            .background(Brush.verticalGradient(0f to Color(0xF0000000), 0.6f to Color(0xC4000000), 1f to Color.Transparent))
             .padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -559,7 +559,7 @@ private fun Dock(current: Screen, modifier: Modifier, onPick: (Screen) -> Unit) 
     }
     Row(
         modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.32f to Color(0xD906080A), 1f to Color(0xFA06080A)))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.32f to Color(0xD9000000), 1f to Color(0xFA000000)))
             .padding(top = 32.dp)
             .height(80.dp).blockTouches().padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,

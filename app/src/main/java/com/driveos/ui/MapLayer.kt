@@ -80,7 +80,7 @@ import java.util.Calendar
 import kotlin.math.roundToInt
 
 private const val DAY_STYLE = "asset://map_day.json"     // made by scripts/make_map_styles.py
-private fun nightStyle(look: String) = "asset://map_" + when (look) { "Graphite" -> "graphite"; "Ocean" -> "ocean"; "Midnight" -> "midnight"; else -> "carbon" } + ".json"
+private fun nightStyle(look: String) = "asset://map_" + when (look) { "Graphite" -> "graphite"; "Ocean" -> "ocean"; "Midnight" -> "midnight"; "Carbon" -> "carbon"; else -> "black" } + ".json"
 
 private fun nightNow(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 18 }
 
@@ -178,6 +178,8 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             PropertyFactory.lineColor(color), PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"),
             PropertyFactory.lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(12, 5f * scale), Expression.stop(16, 9f * scale), Expression.stop(18, 15f * scale))),
         )
+        // On the black map the route is white, like a Tesla
+        val mono = night && s.nightLook == "Black"
         m.setStyle(Style.Builder().fromUri(if (night) nightStyle(s.nightLook) else DAY_STYLE)) { style ->
             if (traffic) {
                 val url = "https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/{z}/{x}/{y}.png?key=${s.tomtomKey}"
@@ -199,13 +201,14 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             listOf(
                 // The choices not picked, in grey under the picked one
                 LineLayer("alt-line", "alt").withProperties(
-                    PropertyFactory.lineColor(0xFFB7C3D6.toInt()), PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"),
+                    PropertyFactory.lineColor(if (mono) 0xFF6E6E6E.toInt() else 0xFFB7C3D6.toInt()), PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"),
                     PropertyFactory.lineWidth(7f), PropertyFactory.lineOpacity(0.9f),
                 ),
-                line("route-case", 0xFF1E52B8.toInt(), 1.7f), line("route-line", 0xFF4C92FF.toInt(), 1.25f),
+                line("route-case", if (mono) 0xFF5C5C5C.toInt() else 0xFF1E52B8.toInt(), 1.7f),
+                line("route-line", if (mono) 0xFFEDEDED.toInt() else 0xFF4C92FF.toInt(), 1.25f),
                 CircleLayer("turn", "turn").withProperties(
                     PropertyFactory.circleRadius(11f), PropertyFactory.circleColor(0xFFFFFFFF.toInt()),
-                    PropertyFactory.circleStrokeColor(0xFF0B1F3D.toInt()), PropertyFactory.circleStrokeWidth(4f),
+                    PropertyFactory.circleStrokeColor(if (mono) 0xFF000000.toInt() else 0xFF0B1F3D.toInt()), PropertyFactory.circleStrokeWidth(4f),
                 ),
                 CircleLayer("dest", "dest").withProperties(
                     PropertyFactory.circleRadius(9f), PropertyFactory.circleColor(s.accent.toInt()),

@@ -177,6 +177,7 @@ private fun AlertsTab(s: AppSettings) {
 }
 
 private val LOOKS = listOf(
+    Triple("Black", Color(0xFF000000), Color(0xFF454545)),
     Triple("Carbon", Color(0xFF1D1F23), Color(0xFF646B76)),
     Triple("Midnight", Color(0xFF1B3554), Color(0xFF6079A6)),
     Triple("Graphite", Color(0xFF2A2D32), Color(0xFF8D95A1)),

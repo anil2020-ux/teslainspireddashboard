@@ -31,7 +31,7 @@ data class AppSettings(
     val markerColor: Long = 0xFFE5484D,
     val markerSize: Int = 110,
     val headingUp: Boolean = true,
-    val nightLook: String = "Carbon",   // Carbon, Midnight, Graphite, Ocean
+    val nightLook: String = "Black",    // Black, Carbon, Midnight, Graphite, Ocean
     val mapTheme: String = "Night",   // Day, Night, Auto
     val zoomWithSpeed: Boolean = true,
     val mapZoom: Float = 0f,          // set with the + and - buttons on the map
@@ -137,7 +137,7 @@ object Prefs {
             markerColor = me.getLong("markerColor", d.markerColor),
             markerSize = me.getInt("markerSize", d.markerSize),
             headingUp = me.getBoolean("headingUp", d.headingUp),
-            nightLook = me.getString("mapLook", d.nightLook) ?: d.nightLook,
+            nightLook = me.getString("mapLook2", d.nightLook) ?: d.nightLook,
             mapTheme = me.getString("mapTheme", d.mapTheme) ?: d.mapTheme,
             zoomWithSpeed = me.getBoolean("zoomWithSpeed", d.zoomWithSpeed),
             mapZoom = me.getFloat("mapZoom", d.mapZoom),
@@ -185,7 +185,7 @@ object Prefs {
             .putLong("markerColor", s.markerColor)
             .putInt("markerSize", s.markerSize)
             .putBoolean("headingUp", s.headingUp)
-            .putString("mapLook", s.nightLook)
+            .putString("mapLook2", s.nightLook)
             .putString("mapTheme", s.mapTheme)
             .putBoolean("zoomWithSpeed", s.zoomWithSpeed)
             .putFloat("mapZoom", s.mapZoom)

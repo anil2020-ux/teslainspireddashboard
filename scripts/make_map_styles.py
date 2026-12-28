@@ -2,7 +2,12 @@
 """Writes the DriveOS night and day map styles. Edit colors here, then run: python3 scripts/make_map_styles.py"""
 import json, os
 
-# The default: neutral charcoal, quiet roads, few names
+# The default: pure black, dark grey roads, no color in the land or water
+BLACK = dict(bg="#000000", block="#030303", park="#0A0D0B", water="#0B0D10", bld="#141414",
+             minor="#262626", major="#333333", mway="#454545", case="#000000", path="#161616", rail="#242424",
+             text="#E8E8E8", dim="#8C8C8C", halo="#000000", clean=True)
+
+# Neutral charcoal
 # The default: deep navy with clear slate roads
 MIDNIGHT = dict(bg="#1B3554", block="#1E3A5B", park="#17474F", water="#0E2A47", bld="#2A4668",
              minor="#46608A", major="#6079A6", mway="#7E98C4", case="#132A45", path="#2B4A6E", rail="#2F4C6C",
@@ -100,5 +105,5 @@ def style(c):
     }
 
 out = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "assets")
-for name, colors in (("map_carbon", CARBON), ("map_midnight", MIDNIGHT), ("map_graphite", GRAPHITE), ("map_ocean", OCEAN), ("map_day", DAY)):
+for name, colors in (("map_black", BLACK), ("map_carbon", CARBON), ("map_midnight", MIDNIGHT), ("map_graphite", GRAPHITE), ("map_ocean", OCEAN), ("map_day", DAY)):
     with open(os.path.join(out, name + ".json"), "w") as f: json.dump(style(colors), f, indent=1)
