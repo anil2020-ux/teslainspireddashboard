@@ -25,6 +25,10 @@ import kotlin.math.sqrt
 object SpeedLimitRepo {
     private class Way(val id: Long, val name: String?, val mph: Int?, val oneway: Boolean, val pts: DoubleArray)
 
+    @Volatile private var schoolRoads: Set<Long> = emptySet()
+    val incidentSigns = kotlinx.coroutines.flow.MutableStateFlow<List<RoadSign>>(emptyList())
+    val schoolZone = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     private const val ENDPOINT = "https://overpass-api.de/api/interpreter"
     private const val RADIUS_M = 1200
     private const val REFETCH_M = 700.0
@@ -73,6 +77,7 @@ object SpeedLimitRepo {
             }
         }
         match(f)
+        schoolZone.value = DriveState.wayId.value in schoolRoads
         if (DriveState.speedLimitMph.value == null) askTomTom(f, scope, now)
     }
 
@@ -113,7 +118,8 @@ object SpeedLimitRepo {
         val q = "[out:json][timeout:20];" +
             "way(around:$RADIUS_M,$lat,$lon)[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"]->.r;" +
             // The roads, then the stop signs and lights that sit on them
-            ".r out geom;(node(w.r)[\"highway\"~\"^(stop|traffic_signals)$\"];node(w.r)[\"railway\"=\"level_crossing\"];);out body;"
+            ".r out geom;(node(w.r)[\"highway\"~\"^(stop|traffic_signals)$\"];node(w.r)[\"railway\"=\"level_crossing\"];);out body;" +
+            """way(around:$RADIUS_M,$lat,$lon)["highway"="construction"]["construction"!~"^(footway|cycleway|path|steps)$"];out geom;"""
         val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -129,6 +135,8 @@ object SpeedLimitRepo {
             val els = JSONObject(body).getJSONArray("elements")
             val out = ArrayList<Way>(els.length())
             val signs = ArrayList<RoadSign>()
+            val incidents = mutableListOf<RoadSign>()
+            val schools = mutableSetOf<Long>()
             for (i in 0 until els.length()) {
                 val e = els.getJSONObject(i)
                 if (e.optString("type") == "node") {
@@ -140,6 +148,22 @@ object SpeedLimitRepo {
                 if (e.optString("type") != "way") continue
                 val geom = e.optJSONArray("geometry") ?: continue
                 val tags = e.optJSONObject("tags")
+                val building = tags?.optString("highway") == "construction"
+                val closed = tags?.optString("access") == "no" || tags?.optString("motor_vehicle") == "no"
+                if (building || tags?.optString("construction") == "yes" || tags?.optString("closed") == "yes") {
+                    val kind = if (closed || tags?.optString("closed") == "yes") RoadIncidents.CLOSED else RoadIncidents.WORK
+                    (0 until geom.length()).map { geom.getJSONObject(it) }
+                        .minByOrNull { meters(lat, lon, it.getDouble("lat"), it.getDouble("lon")) }
+                        ?.let { incidents += RoadSign(it.getDouble("lat"), it.getDouble("lon"), kind) }
+                    if (building) continue
+                }
+                // Read zone metadata from the existing way download, independent of road matching.
+                if (tags != null && (tags.optString("school_zone") in setOf("yes", "designated") ||
+                    tags.has("maxspeed:school") && tags.optString("maxspeed:school") != "no" ||
+                    listOf("zone:traffic", "zone:maxspeed", "maxspeed:type", "maxspeed:conditional", "source:maxspeed")
+                        .any { tags.optString(it).contains("school", ignoreCase = true) })) {
+                    schools += e.getLong("id")
+                }
                 val pts = DoubleArray(geom.length() * 2)
                 for (j in 0 until geom.length()) {
                     val p = geom.getJSONObject(j)
@@ -153,6 +177,8 @@ object SpeedLimitRepo {
                     pts = pts,
                 )
             }
+            incidentSigns.value = incidents
+            schoolRoads = schools
             DriveState.roadSigns.value = signs
             return out
         } finally {

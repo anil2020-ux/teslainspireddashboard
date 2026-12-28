@@ -150,6 +150,27 @@ private fun AlertsTab(s: AppSettings) {
     val tester = remember { SpeedAlertManager(context) }
     DisposableEffect(Unit) { onDispose { tester.release() } }
 
+    SettingRow("Roadwork and closure signs", "Nearby map markers from OpenStreetMap and live TomTom reports when available") {
+        Toggle(s.incidentSigns, "Roadwork and closure signs") { on -> Prefs.update { it.copy(incidentSigns = on) } }
+    }
+    SettingRow("Roadwork and closure sound", "One ding for a nearby report ahead on your route. Uses warning volume and map mute.") {
+        Toggle(s.incidentSound, "Roadwork and closure sound") { on -> Prefs.update { it.copy(incidentSound = on) } }
+    }
+    SettingRow("Automatic closure detours", "Switch to an available route around a reported closure, even if it takes longer") {
+        Toggle(s.closureDetours, "Automatic closure detours") { on -> Prefs.update { it.copy(closureDetours = on) } }
+    }
+    SettingRow("Traffic jam card", "Distance and delay ahead") {
+        Toggle(s.jamCard, "Traffic jam card") { on -> Prefs.update { it.copy(jamCard = on) } }
+    }
+    SettingRow("Spoken traffic warning", "Requires Voice directions in Navigate") {
+        Toggle(s.jamVoice, "Spoken traffic warning") { on -> Prefs.update { it.copy(jamVoice = on) } }
+    }
+    SettingRow("School zone card", "Shown on roads marked as school zones") {
+        Toggle(s.schoolCard, "School zone card") { on -> Prefs.update { it.copy(schoolCard = on) } }
+    }
+    SettingRow("School zone chime", "Uses warning volume and the map mute button") {
+        Toggle(s.schoolChime, "School zone chime") { on -> Prefs.update { it.copy(schoolChime = on) } }
+    }
     SettingRow("Speed limit warning", "Plays a sound when you go over the limit") {
         Toggle(s.speedWarn, "Speed limit warning") { on -> Prefs.update { it.copy(speedWarn = on) } }
     }

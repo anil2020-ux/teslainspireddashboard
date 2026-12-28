@@ -20,6 +20,13 @@ data class AppSettings(
 
     // Speed alerts
     val speedWarn: Boolean = true,
+    val jamCard: Boolean = true,
+    val incidentSigns: Boolean = true,
+    val incidentSound: Boolean = true,
+    val closureDetours: Boolean = true,
+    val jamVoice: Boolean = true,
+    val schoolCard: Boolean = true,
+    val schoolChime: Boolean = true,
     val tolerance: Int = 5,
     val sound: String = "Ding",       // Ding, Chime, Voice
     val repeatSec: Int = 15,          // 0 = once
@@ -133,6 +140,13 @@ object Prefs {
             metric = me.getBoolean("metric", d.metric),
             accent = me.getLong("accent", d.accent),
             speedWarn = me.getBoolean("speedWarn", d.speedWarn),
+            jamCard = me.getBoolean("jamCard", d.jamCard),
+            incidentSigns = me.getBoolean("incidentSigns", d.incidentSigns),
+            incidentSound = me.getBoolean("incidentSound", d.incidentSound),
+            closureDetours = me.getBoolean("closureDetours", d.closureDetours),
+            jamVoice = me.getBoolean("jamVoice", d.jamVoice),
+            schoolCard = me.getBoolean("schoolCard", d.schoolCard),
+            schoolChime = me.getBoolean("schoolChime", d.schoolChime),
             tolerance = me.getInt("tolerance", d.tolerance),
             sound = (me.getString("sound", d.sound) ?: d.sound).let { if (it == "Beep") "Ding" else it },
             repeatSec = me.getInt("repeatSec", d.repeatSec),
@@ -182,6 +196,13 @@ object Prefs {
             .putBoolean("metric", s.metric)
             .putLong("accent", s.accent)
             .putBoolean("speedWarn", s.speedWarn)
+            .putBoolean("jamCard", s.jamCard)
+            .putBoolean("incidentSigns", s.incidentSigns)
+            .putBoolean("incidentSound", s.incidentSound)
+            .putBoolean("closureDetours", s.closureDetours)
+            .putBoolean("jamVoice", s.jamVoice)
+            .putBoolean("schoolCard", s.schoolCard)
+            .putBoolean("schoolChime", s.schoolChime)
             .putInt("tolerance", s.tolerance)
             .putString("sound", s.sound)
             .putInt("repeatSec", s.repeatSec)

@@ -111,12 +111,13 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
                     transitionSpec = { (fadeIn(tween(260, 60)) + slideInVertically(tween(300)) { it / 3 }) togetherWith fadeOut(tween(120)) },
                     label = "step",
                 ) { words -> T(words, 28, weight = FontWeight.SemiBold, maxLines = 2) }
+                if (!n.arrived) HighwaySign(step)
                 // Which lane to be in, from about a mile before the turn
                 AnimatedVisibility(!n.arrived && step.lanes.size > 1 && n.toNextM < 1600) { LaneRow(step.lanes) }
             }
         }
         val then = steps?.getOrNull(n.stepIndex + 1)
-        if (then != null && step != null && !n.arrived) Row(
+        if (then != null && step != null && !n.arrived && step.towns.isBlank() && step.lanes.size < 2) Row(
             Modifier.fillMaxWidth().background(Color(0x47000000)).padding(horizontal = 22.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -258,14 +259,17 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
         note = when { r.isFailure -> "Search needs internet. Check Wi-Fi and try again."; results.isNullOrEmpty() -> "Nothing found yet"; else -> null }
     }
     val typing = q.isNotEmpty()
+    val moving = carMoving()
+    LaunchedEffect(moving) { if (moving) saving = null }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!typing) T("Where to?", 22, weight = FontWeight.SemiBold)
-        if (!typing) CarSavedPlaces(saving, { saving = it }) { drive(it) }
+        if (!typing && !moving) CarSavedPlaces(saving, { saving = it }) { drive(it) }
         saving?.let { T("Search, then tap the place to save as ${slotName(it)}", 14, LocalAccent.current) }
         voiceNote?.let { T(it, 14, C.dim) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Input(q, "Address, store or city", Modifier.weight(1f)) { q = it }
+            if (moving) T("Search by voice", 18, modifier = Modifier.weight(1f))
+            else Input(q, "Address, store or city", Modifier.weight(1f)) { q = it }
             CarVoiceSearch(
                 onNavigation = { said ->
                     val saved = SavedPlaceSlot.entries.firstOrNull { slotName(it).equals(said, true) }?.let { CarFeaturesRepo.get(context, it) }
@@ -289,8 +293,8 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
             if (list == null) {
                 val recent = NavRepo.recents()
                 if (recent.isNotEmpty()) item { T("Recent", 13, C.dim) }
-                items(recent) { PlaceRow(it, s) { go(it) } }
-            } else items(list) { PlaceRow(it, s) { go(it) } }
+                items(if (moving) recent.take(3) else recent) { PlaceRow(it, s) { go(it) } }
+            } else items(if (moving) list.take(3) else list) { PlaceRow(it, s) { go(it) } }
         }
         // Give the keyboard and suggestions the whole panel while typing
         if (typing) return@Column

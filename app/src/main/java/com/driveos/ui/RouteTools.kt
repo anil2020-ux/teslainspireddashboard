@@ -1,0 +1,137 @@
+package com.driveos.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.driveos.data.AppSettings
+import com.driveos.data.DriveState
+import com.driveos.service.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun HighwaySign(step: NavStep) {
+    if (step.exit.isBlank() && step.shield.isBlank() && step.towns.isBlank()) return
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF105042))
+        .padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (step.exit.isNotBlank() || step.shield.isNotBlank()) Row(
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (step.exit.isNotBlank()) T("EXIT ${step.exit}", 18, Color.White, FontWeight.Bold, maxLines = 1)
+            if (step.shield.isNotBlank()) T(step.shield, 18, C.dock, FontWeight.Bold,
+                Modifier.clip(RoundedCornerShape(8.dp, 8.dp, 16.dp, 16.dp)).background(Color.White)
+                    .padding(horizontal = 12.dp, vertical = 4.dp), maxLines = 1)
+        }
+        if (step.towns.isNotBlank()) T(step.towns, 20, Color.White, FontWeight.SemiBold, maxLines = 2)
+    }
+}
+
+@Composable
+internal fun RouteTools(n: NavState?, s: AppSettings, modifier: Modifier) {
+    val school by SpeedLimitRepo.schoolZone.collectAsStateWithLifecycle()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (school && s.schoolCard) Notice("School zone", "Watch for children")
+        val closure = n?.closureM
+        if (closure != null && s.incidentSigns) {
+            Notice("Road closed in " + NavRepo.distanceText(closure, s), n.closureNote)
+        } else if (s.jamCard) n?.jam?.let { jam ->
+            val label = if (jam.routeTotal) "Total route delay" else "Delay"
+            Notice("Jam in " + NavRepo.distanceText(jam.meters, s), if (jam.delaySec > 0) "$label  ·  ${jam.delay}" else jam.delay)
+        }
+        if (n?.route != null && !n.arrived) key(n.dest) {
+            val next = n.continuation
+            if (next == null && !n.parking) Stops(n, s)
+            else if (next != null) Column(Modifier.fillMaxWidth().card().background(C.panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("Stop  ·  ${n.dest.name}", 17, weight = FontWeight.SemiBold, maxLines = 1)
+                T("Then  ${next.destination.name}", 15, C.dim, maxLines = 1)
+                Btn("Skip stop", Modifier.fillMaxWidth(), height = 56.dp) { NavRepo.skipStop() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Notice(title: String, detail: String) {
+    Column(Modifier.fillMaxWidth().card().background(C.panel).blockTouches().padding(horizontal = 18.dp, vertical = 10.dp)) {
+        T(title, 19, C.amber, FontWeight.SemiBold)
+        T(detail, 15, C.text)
+    }
+}
+
+@Composable
+private fun Stops(n: NavState, s: AppSettings) {
+    val scope = rememberCoroutineScope()
+    var choosing by remember { mutableStateOf(false) }
+    var kind by remember { mutableStateOf<StopKind?>(null) }
+    var dismissed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    val close = n.remainM <= 1000
+    val category = kind ?: if (!choosing && close && !dismissed) StopKind.PARKING else null
+    val parking = category == StopKind.PARKING
+    var choices by remember(category) { mutableStateOf<List<StopChoice>?>(null) }
+    LaunchedEffect(category) {
+        error = false
+        if (category == null) return@LaunchedEffect
+        val fix = DriveState.fix.value ?: return@LaunchedEffect
+        choices = withContext(Dispatchers.IO) { runCatching { RoutePlaces.find(n, fix, category) }.getOrNull() }
+        error = choices == null
+    }
+    fun reset() { kind = null; choosing = false; dismissed = true; error = false }
+    val options = choices
+    if (parking && !busy && options.isNullOrEmpty()) {
+        Btn("Add stop", Modifier.fillMaxWidth(), C.panel, height = 58.dp) { choosing = true }
+        return
+    }
+    Column(Modifier.fillMaxWidth().card().background(C.panel).blockTouches().padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            busy -> T("Preparing route…", 17, modifier = Modifier.padding(12.dp))
+            category != null -> {
+                T(if (parking) "Parking near destination" else "${category.label}  ·  Estimated extra drive",
+                    16, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                when {
+                    error -> T("Can't get a route. Try again.", 15, C.amber)
+                    options == null -> T("Checking the route…", 15, C.dim)
+                    options.isEmpty() -> T("No nearby stops found", 15, C.dim)
+                    else -> options.take(if (n.jam != null) 2 else 3).forEach { choice ->
+                        Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp))
+                            .background(C.button).tap("Route to ${choice.place.name}") {
+                                if (!busy) {
+                                    busy = true
+                                    scope.launch {
+                                        error = !NavRepo.addStop(n, choice.place, parking)
+                                        busy = false
+                                    }
+                                }
+                            }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            T(choice.place.name, 17, weight = FontWeight.SemiBold, maxLines = 1)
+                            val distance = NavRepo.distanceText(choice.meters, s)
+                            val detail = if (parking) "$distance to destination" else "+${choice.extraMinutes} min  ·  $distance away"
+                            T(detail, 15, LocalAccent.current, maxLines = 1)
+                            if (choice.place.detail.isNotBlank()) T(choice.place.detail, 13, C.dim, maxLines = 1)
+                        }
+                    }
+                }
+                Btn("Dismiss", Modifier.fillMaxWidth(), height = 52.dp) { reset() }
+            }
+            choosing -> {
+                T("Along your route", 17, weight = FontWeight.SemiBold, modifier = Modifier.padding(8.dp))
+                listOf(StopKind.GAS, StopKind.FOOD, StopKind.COFFEE).forEach {
+                    Btn(it.label, Modifier.fillMaxWidth(), height = 58.dp) { kind = it }
+                }
+                Btn("Cancel", Modifier.fillMaxWidth(), height = 52.dp) { reset() }
+            }
+            else -> Btn("Add stop", Modifier.fillMaxWidth(), height = 56.dp) { choosing = true }
+        }
+    }
+}

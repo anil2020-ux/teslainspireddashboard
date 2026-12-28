@@ -187,6 +187,8 @@ private fun Home(s: AppSettings) {
                     val above = if (n != null) Modifier.align(Alignment.BottomStart).padding(bottom = 232.dp) else Modifier.align(Alignment.TopStart).padding(top = 64.dp)
                     if (offer != null && n != null) FasterCard(offer, above.padding(start = 16.dp).width(396.dp))
                     else GasSuggestion(s, above)
+                    if (!wide) RouteTools(n, s, Modifier.align(Alignment.BottomStart)
+                        .padding(start = 426.dp, bottom = 100.dp).width(286.dp))
                     MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
                 }
                 MapCredit(
