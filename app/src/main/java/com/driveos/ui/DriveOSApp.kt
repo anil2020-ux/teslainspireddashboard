@@ -115,7 +115,7 @@ fun DriveOSApp() {
         CompositionLocalProvider(
             LocalDensity provides Density(scale, 1f),
             LocalAccent provides Color(s.accent),
-        ) { Home(s) }
+        ) { Home(s); HomeGlow() }
     }
 }
 

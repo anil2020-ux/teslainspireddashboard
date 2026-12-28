@@ -372,6 +372,10 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
             T("Trip facts on long drives", 15, modifier = Modifier.weight(1f))
             Toggle(s.tripFacts, "Trip facts on long drives") { on -> Prefs.update { it.copy(tripFacts = on) } }
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T("Calm drive home", 15, modifier = Modifier.weight(1f))
+            Toggle(s.calmHome, "Calm drive home") { on -> Prefs.update { it.copy(calmHome = on) } }
+        }
         if (s.voiceNav) Row(verticalAlignment = Alignment.CenterVertically) {
             T("Warnings only, no turns", 15, modifier = Modifier.weight(1f))
             Toggle(s.alertsOnly, "Warnings only, no turns") { on -> Prefs.update { it.copy(alertsOnly = on) } }

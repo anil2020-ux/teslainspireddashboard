@@ -512,7 +512,7 @@ object NavRepo {
         return on >= samples - 2
     }
 
-    private fun say(t: String) { if (Prefs.settings.value.voiceNav) speak?.invoke(t) }
+    internal fun say(t: String) { if (Prefs.settings.value.voiceNav) speak?.invoke(t) }
 
     private fun spokenDistance(m: Double): String {
         if (Prefs.settings.value.metric) return if (m < 950) "${(m / 50).roundToInt() * 50} meters" else "${"%.1f".format(m / 1000)} kilometers"

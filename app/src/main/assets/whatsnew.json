@@ -3,6 +3,7 @@
     "code": 26,
     "name": "0.10.6",
     "features": [
+      "Calm drive home: a greeting, a warm screen after dark, softer music and a welcome at the door",
       "Fixed: screen on and off with the car now asks for the Android permissions it needs",
       "Turns are marked on the map with something easy to see, like a traffic light or a store",
       "Trip facts on longer drives, with which side to look (from Wikipedia)"

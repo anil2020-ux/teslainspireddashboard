@@ -64,6 +64,7 @@ data class AppSettings(
     val showOdo: Boolean = true,        // the car's total miles on the dashboard
     val landmarks: Boolean = true,      // mark something easy to see at turns
     val tripFacts: Boolean = true,      // tell about places on longer drives
+    val calmHome: Boolean = true,       // a softer drive back home
 
     // Android Auto / CarPlay
     val projectionPackage: String = "",
@@ -184,6 +185,7 @@ object Prefs {
             screenWithPower = me.getBoolean("screenWithPower", d.screenWithPower),
             landmarks = me.getBoolean("landmarks", d.landmarks),
             tripFacts = me.getBoolean("tripFacts", d.tripFacts),
+            calmHome = me.getBoolean("calmHome", d.calmHome),
             projectionPackage = sp.getString("projectionPackage", d.projectionPackage) ?: d.projectionPackage,
             returnGuard = sp.getBoolean("returnGuard", d.returnGuard),
             carX = me.getInt("carX", d.carX),
@@ -234,7 +236,7 @@ object Prefs {
             .putBoolean("showMpg", s.showMpg)
             .putBoolean("showOdo", s.showOdo).putBoolean("alertsOnly", s.alertsOnly)
             .putBoolean("screenWithPower", s.screenWithPower)
-            .putBoolean("landmarks", s.landmarks).putBoolean("tripFacts", s.tripFacts)
+            .putBoolean("landmarks", s.landmarks).putBoolean("tripFacts", s.tripFacts).putBoolean("calmHome", s.calmHome)
             .apply()
         // Belongs to the car, shared by every driver
         sp.edit()

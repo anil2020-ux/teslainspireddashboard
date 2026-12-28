@@ -78,6 +78,7 @@ object Drivers {
     // ---- Volume, remembered as a percent ----
 
     fun keepVolume(c: Context) {
+        if (com.driveos.service.HomeDrive.softened) return
         val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         Prefs.setMediaVolume(am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max)

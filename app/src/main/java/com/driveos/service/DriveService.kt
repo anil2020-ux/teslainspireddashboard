@@ -178,6 +178,7 @@ class DriveService : Service(), LocationListener {
         NavRepo.onFix(fix)
         Landmarks.update(scope)
         Narrator.onFix(this, fix, scope)
+        HomeDrive.onFix(this, fix)
         SpeedLimitRepo.onFix(fix, scope)
         val settings = Prefs.settings.value
         if (settings.incidentSigns || settings.incidentSound || settings.closureDetours) {
