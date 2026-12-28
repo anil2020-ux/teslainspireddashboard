@@ -1,5 +1,8 @@
 package com.driveos.ui
 
+import com.driveos.data.VehicleMath
+import com.driveos.data.TripsRepo
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
@@ -151,10 +154,11 @@ private fun LaneRow(lanes: List<Lane>) {
 @Composable
 fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
     val route = n.route
-    Row(
+    Column(
         modifier.card().background(Color(0xD90B0D10)).blockTouches().padding(start = 24.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             if (route == null) T(n.dest.name, 20, weight = FontWeight.SemiBold, maxLines = 1)
             else {
@@ -174,6 +178,24 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
             }
         }
         IconBtn(Ic.close, "End route", size = 64.dp, iconSize = 30.dp, background = Color(0xFFB3322F), corner = 32.dp) { NavRepo.stop() }
+      }
+      if (s.showOdo) TripOdometer(s)
+    }
+}
+
+/** The car's total miles under the arrival time, big enough to read at a glance. */
+@Composable
+private fun TripOdometer(s: AppSettings) {
+    val summary by TripsRepo.summary.collectAsStateWithLifecycle()
+    val miles = VehicleMath.odometer(s, summary.totalMiles)
+    Box(Modifier.fillMaxWidth().padding(end = 10.dp).height(1.dp).background(Color(0x29FFFFFF)))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Glyph(Ic.odo, 24.dp, C.dim)
+        if (miles == null) T("Set odometer in Settings", 15, C.dim, FontWeight.Medium)
+        else {
+            T(Fmt.dist(miles, s, 0), 26, C.text, FontWeight.SemiBold, Modifier.weight(1f))
+            T("ODOMETER", 12, C.dim, FontWeight.Bold, Modifier.padding(end = 10.dp))
+        }
     }
 }
 
@@ -242,6 +264,7 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
     var note by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf<SavedPlaceSlot?>(null) }
     var voiceNote by remember { mutableStateOf<String?>(null) }
+    var cleared by remember { mutableIntStateOf(0) }
     fun drive(p: Place) { NavRepo.start(p); MapUi.follow.value = true; onStarted() }
     // A tapped result is either somewhere to go, or the place being saved as Home, Work or Favorite
     fun go(p: Place) {
@@ -265,6 +288,11 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!typing) T("Where to?", 22, weight = FontWeight.SemiBold)
         if (!typing && !moving) CarSavedPlaces(saving, { saving = it }) { drive(it) }
+        if (!typing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Gas" to "gas station", "Food" to "restaurant", "Coffee" to "coffee", "Parking" to "parking").forEach { (label, words) ->
+                Btn(label, Modifier.weight(1f), height = 50.dp) { q = words }
+            }
+        }
         saving?.let { T("Search, then tap the place to save as ${slotName(it)}", 14, LocalAccent.current) }
         voiceNote?.let { T(it, 14, C.dim) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -291,8 +319,15 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val list = results
             if (list == null) {
-                val recent = NavRepo.recents()
-                if (recent.isNotEmpty()) item { T("Recent", 13, C.dim) }
+                val recent = if (cleared >= 0) NavRepo.recents() else emptyList()
+                if (recent.isNotEmpty()) item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        T("Recent", 13, C.dim, modifier = Modifier.weight(1f))
+                        Box(Modifier.height(40.dp).tap("Clear search history") { NavRepo.clearRecents(); cleared++ }, contentAlignment = Alignment.Center) {
+                            T("Clear history", 14, LocalAccent.current, FontWeight.SemiBold)
+                        }
+                    }
+                }
                 items(if (moving) recent.take(3) else recent) { PlaceRow(it, s) { go(it) } }
             } else items(if (moving) list.take(3) else list) { PlaceRow(it, s) { go(it) } }
         }

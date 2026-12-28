@@ -112,19 +112,52 @@ object NavRepo {
 
     // ---- Search ----
 
-    /** TomTom knows far more businesses and addresses. Photon fills in without a key, or if TomTom fails. */
+    /** How far "nearby" reaches, about 50 miles. */
+    private const val NEARBY_M = 80_000
+
+    private val nearWords = Regex("\\b(near ?me|near ?by|closest|nearest|around me|around here)\\b", RegexOption.IGNORE_CASE)
+
+    /** Words that mean a kind of place, not a name. */
+    private val categories = mapOf(
+        "gas" to "petrol station", "gas station" to "petrol station", "gas stations" to "petrol station",
+        "food" to "restaurant", "restaurant" to "restaurant", "restaurants" to "restaurant",
+        "coffee" to "cafe", "coffee shop" to "cafe", "parking" to "parking", "hospital" to "hospital",
+        "pharmacy" to "pharmacy", "grocery" to "supermarket", "grocery store" to "supermarket",
+        "hotel" to "hotel", "atm" to "atm", "charging station" to "electric vehicle station",
+    )
+
+    /**
+     * Places around the car come first, nearest at the top, with a few faraway matches at the end.
+     * TomTom knows far more businesses and addresses. Photon fills in without a key, or if TomTom fails.
+     */
     fun search(query: String): List<Place> {
+        val words = query.replace(nearWords, " ").trim().replace(Regex("\\s+"), " ").ifEmpty { query.trim() }
         val key = Prefs.settings.value.tomtomKey.trim()
-        if (key.isEmpty()) return photon(query)
-        val found = runCatching { tomtomSearch(query, key) }.getOrDefault(emptyList())
-        return found.ifEmpty { photon(query) }
+        if (key.isEmpty()) return nearestFirst(photon(words))
+        val category = categories[words.lowercase()]
+        val near = if (DriveState.fix.value == null) emptyList()
+        else runCatching { tomtomSearch(category ?: words, key, category != null, NEARBY_M) }.getOrDefault(emptyList())
+        // "Gas" means gas around here, never one in another state
+        if (category != null && near.isNotEmpty()) return nearestFirst(near)
+        val wide = runCatching { tomtomSearch(words, key) }.getOrDefault(emptyList())
+        if (near.isEmpty() && wide.isEmpty()) return nearestFirst(photon(words))
+        val close = nearestFirst(near).take(9)
+        val far = wide.filter { w -> close.none { it.name == w.name && it.detail == w.detail } }.take(if (close.isEmpty()) 12 else 3)
+        return close + nearestFirst(far)
     }
 
-    private fun tomtomSearch(query: String, key: String): List<Place> {
+    private fun nearestFirst(list: List<Place>): List<Place> {
+        val f = DriveState.fix.value ?: return list
+        val d = FloatArray(1)
+        return list.sortedBy { android.location.Location.distanceBetween(f.lat, f.lon, it.lat, it.lon, d); d[0] }
+    }
+
+    private fun tomtomSearch(query: String, key: String, category: Boolean = false, radiusM: Int? = null): List<Place> {
         val f = DriveState.fix.value
-        val near = if (f == null) "" else "&lat=${f.lat}&lon=${f.lon}"
+        val near = if (f == null) "" else "&lat=${f.lat}&lon=${f.lon}" + (radiusM?.let { "&radius=$it" } ?: "")
         val words = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
-        val j = JSONObject(get("https://api.tomtom.com/search/2/search/$words.json?limit=12&typeahead=true&language=en-US$near&key=$key"))
+        val kind = if (category) "categorySearch" else "search"
+        val j = JSONObject(get("https://api.tomtom.com/search/2/$kind/$words.json?limit=12&typeahead=true&language=en-US$near&key=$key"))
         val list = j.getJSONArray("results")
         return (0 until list.length()).map { i ->
             val o = list.getJSONObject(i)
@@ -159,6 +192,8 @@ object NavRepo {
         val a = JSONArray(Prefs.recentPlaces())
         (0 until a.length()).map { a.getJSONObject(it) }.map { Place(it.getString("n"), it.getString("d"), it.getDouble("a"), it.getDouble("o")) }
     } catch (_: Exception) { emptyList() }
+
+    fun clearRecents() { Prefs.setRecentPlaces("[]") }
 
     private fun remember(p: Place) {
         val a = JSONArray()
