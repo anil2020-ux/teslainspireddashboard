@@ -16,11 +16,11 @@ object SmartZoom {
         if (toTurnM == null) return View(cruise, 0.0)
         // Both distances grow with speed: at 80 mph it starts about 1.5 miles out, at 30 mph about 900 m
         val mps = pace / 2.23694
-        val near = maxOf(180.0, mps * 16)
+        val near = maxOf(220.0, mps * 16)
         val far = maxOf(900.0, mps * 68)
         val t = ((far - toTurnM) / (far - near)).coerceIn(0.0, 1.0)
         // Exits taken fast need more road in view than a street corner
-        val atTurn = between(pace.toDouble(), 30.0 to 18.0, 70.0 to 16.6)
+        val atTurn = between(pace.toDouble(), 30.0 to 19.0, 45.0 to 18.4, 70.0 to 17.5)
         return View(cruise + (maxOf(atTurn, cruise) - cruise) * t, t)
     }
 
