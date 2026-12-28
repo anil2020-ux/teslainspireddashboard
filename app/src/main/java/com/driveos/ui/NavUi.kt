@@ -355,6 +355,10 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
             T("Voice directions", 15, modifier = Modifier.weight(1f))
             Toggle(s.voiceNav, "Voice directions") { on -> Prefs.update { it.copy(voiceNav = on) } }
         }
+        if (s.voiceNav) Row(verticalAlignment = Alignment.CenterVertically) {
+            T("Warnings only, no turns", 15, modifier = Modifier.weight(1f))
+            Toggle(s.alertsOnly, "Warnings only, no turns") { on -> Prefs.update { it.copy(alertsOnly = on) } }
+        }
         if (nav != null) Btn("End route", Modifier.fillMaxWidth()) { NavRepo.stop() }
         T("Or hold a spot on the map to drive there.", 11, C.dim)
     }

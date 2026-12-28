@@ -475,6 +475,7 @@ object NavRepo {
     }
 
     private fun announce(r: Route, s: NavStep, toNext: Double, mps: Float) {
+        if (Prefs.settings.value.alertsOnly) return
         val near = max(40.0, mps * 6.0)
         val far = max(300.0, mps * 28.0)
         val k = key(r, s.at)   // by place, so a refreshed route doesn't repeat itself

@@ -37,7 +37,8 @@ object CarFeaturesRepo {
     fun loadParked(context: Context) { parked.value = decode(car(context).getString("PARKED", null)) }
 
     fun saveParked(context: Context, fix: Fix) {
-        val place = Place("Parked car", "Where you last stopped", fix.lat, fix.lon)
+        val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(fix.time))
+        val place = Place("Parked car", "Parked at $at", fix.lat, fix.lon)
         car(context).edit().putString("PARKED", encode(place)).apply()
         parked.value = place
     }

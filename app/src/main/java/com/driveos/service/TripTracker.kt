@@ -7,12 +7,12 @@ import com.driveos.data.TripsRepo
 
 /**
  * Turns GPS fixes into trips.
- * A trip starts above 5 mph and ends after 3 minutes stopped or when the service stops.
+ * A trip starts above 5 mph and ends when [ParkSense] says the car is parked, or when the service stops.
  * GPS jitter while parked and impossible jumps are thrown away.
  */
 object TripTracker {
     private const val START_MPH = 5f
-    private const val STOP_AFTER_MS = 3 * 60_000L
+    private const val GPS_GAP_MS = 3 * 60_000L
     private const val SAVE_EVERY_MS = 15_000L
     private const val MIN_TRIP_MILES = 0.1
 
@@ -23,6 +23,8 @@ object TripTracker {
     private var last: Fix? = null
     private var stillSince = 0L
     private var lastSave = 0L
+    private var hadPower = false
+    private var arrived = false
 
     val active: Boolean get() = tripId >= 0
 
@@ -35,7 +37,7 @@ object TripTracker {
         if (prev != null) {
             val dtMs = now - prev.time
             if (dtMs <= 0) return
-            if (dtMs > STOP_AFTER_MS) {
+            if (dtMs > GPS_GAP_MS) {
                 if (tripId >= 0) endTrip(context, prev.time, prev)
                 stillSince = 0L
                 return
@@ -59,10 +61,22 @@ object TripTracker {
             }
         }
 
-        if (f.speedMps > 1.0f) stillSince = 0L else if (stillSince == 0L) stillSince = now
+        if (f.speedMps > 1.0f) {
+            stillSince = 0L
+            arrived = false
+            if (ParkSense.charging(context)) hadPower = true
+        } else if (stillSince == 0L) stillSince = now
+        // The route closes itself a few seconds after arriving, so remember that it happened
+        if (NavRepo.nav.value?.arrived == true) arrived = true
 
         if (tripId >= 0) {
-            if (stillSince > 0 && now - stillSince > STOP_AFTER_MS) endTrip(context, now, f)
+            val stopped = if (stillSince > 0) now - stillSince else 0L
+            val parked = stopped > 0 && ParkSense.parked(
+                stopped, hadPower && !ParkSense.charging(context), arrived,
+                stopped >= 60_000 && ParkSense.offRoad(f), ParkSense.inJam(),
+            )
+            // The trip ended when the car stopped, not when we became sure of it
+            if (parked) endTrip(context, stillSince, f)
             else if (now - lastSave > SAVE_EVERY_MS) save(now)
         }
     }
@@ -78,6 +92,7 @@ object TripTracker {
         maxMph = 0f
         movingMs = 0L
         lastSave = now
+        hadPower = false
     }
 
     private fun save(now: Long) {

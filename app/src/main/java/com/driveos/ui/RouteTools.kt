@@ -21,8 +21,10 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun HighwaySign(step: NavStep) {
     if (step.exit.isBlank() && step.shield.isBlank() && step.towns.isBlank()) return
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF105042))
-        .padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // The green board is for town names. A lone exit or road number is just its own small badge.
+    val board = if (step.towns.isBlank()) Modifier else Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        .background(Color(0xFF105042)).padding(horizontal = 12.dp, vertical = 8.dp)
+    Column(board, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (step.exit.isNotBlank() || step.shield.isNotBlank()) Row(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

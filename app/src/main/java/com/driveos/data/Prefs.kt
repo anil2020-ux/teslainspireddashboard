@@ -59,6 +59,7 @@ data class AppSettings(
     val lowFuelAlert: Boolean = true,
     val showRange: Boolean = true,      // miles left on the dashboard
     val showMpg: Boolean = true,        // the car's mpg on the dashboard
+    val alertsOnly: Boolean = false,    // speak warnings but not each turn
     val showOdo: Boolean = true,        // the car's total miles on the dashboard
 
     // Android Auto / CarPlay
@@ -176,6 +177,7 @@ object Prefs {
             showRange = me.getBoolean("showRange", d.showRange),
             showMpg = me.getBoolean("showMpg", d.showMpg),
             showOdo = me.getBoolean("showOdo", d.showOdo),
+            alertsOnly = me.getBoolean("alertsOnly", d.alertsOnly),
             projectionPackage = sp.getString("projectionPackage", d.projectionPackage) ?: d.projectionPackage,
             returnGuard = sp.getBoolean("returnGuard", d.returnGuard),
             carX = me.getInt("carX", d.carX),
@@ -224,7 +226,7 @@ object Prefs {
             .putBoolean("lowFuelAlert", s.lowFuelAlert)
             .putBoolean("showRange", s.showRange)
             .putBoolean("showMpg", s.showMpg)
-            .putBoolean("showOdo", s.showOdo)
+            .putBoolean("showOdo", s.showOdo).putBoolean("alertsOnly", s.alertsOnly)
             .apply()
         // Belongs to the car, shared by every driver
         sp.edit()
