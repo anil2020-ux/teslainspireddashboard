@@ -496,7 +496,7 @@ fun MapCredit(s: AppSettings, modifier: Modifier = Modifier) {
         if (open) T(
             "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" + if (trafficOn(s)) " · Traffic © TomTom" else "",
             11, Color(0xFFC4CBD3),
-            Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC0B0D10)).padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC0B0D10)).padding(horizontal = 8.dp, vertical = 3.dp),
         )
         // The touch area is larger than the dot, so it is easy to hit
         Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
