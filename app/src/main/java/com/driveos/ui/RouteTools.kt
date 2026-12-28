@@ -54,7 +54,7 @@ internal fun RouteTools(n: NavState?, s: AppSettings, modifier: Modifier, onSear
                 T(f.title, 19, LocalAccent.current, FontWeight.SemiBold, maxLines = 1)
                 T(f.where.replaceFirstChar { it.uppercase() }, 14, C.dim, maxLines = 1)
                 T(f.words, 14, C.text, maxLines = 4)
-                T("From Wikipedia", 10, C.dim)
+                T(if (f.ai) "Told by AI from Wikipedia" else "From Wikipedia", 10, C.dim)
             }
         }
         if (school && s.schoolCard) Notice("School zone", "Watch for children")

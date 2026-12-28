@@ -15,7 +15,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 
 /** A place worth hearing about. [where] is "on your right" and the like. */
-data class TripFact(val title: String, val where: String, val words: String)
+data class TripFact(val title: String, val where: String, val words: String, val ai: Boolean)
 
 /**
  * On a longer drive, picks the few best known places beside the route from Wikipedia and tells
@@ -28,7 +28,7 @@ object Narrator {
     private const val SKIP_START_M = 2_000.0
     private const val APART_M = 20_000.0
 
-    private class Spot(val title: String, val lat: Double, val lon: Double, val score: Int, val along: Double, var words: String = "")
+    private class Spot(val title: String, val lat: Double, val lon: Double, val score: Int, val along: Double, var words: String = "", var ai: Boolean = false)
 
     private var trip: Place? = null
     private var spots = listOf<Spot>()
@@ -82,12 +82,13 @@ object Narrator {
             val side = if (dx * py - dy * px > 0) "on your left" else "on your right"
             val where = if (gap < 150) "right by the road" else if (gap > 2_000) "a little way off $side" else side
             val opener = openers.random().replace("%s", where).replace("%n", s.title.substringBefore(','))
-            showing.value = TripFact(s.title.substringBefore(','), where, s.words)
+            showing.value = TripFact(s.title.substringBefore(','), where, s.words, s.ai)
             hideAt = now + 40_000
             lastAt = now
             spots = spots - s
             store(context).edit().putStringSet("heard", heard(context) + s.title).apply()
-            NavRepo.speak?.invoke("$opener ${s.words}")
+            // An AI story brings its own opening, so only say where to look
+            NavRepo.speak?.invoke(if (s.ai) "${where.replaceFirstChar { it.uppercase() }}. ${s.words}" else "$opener ${s.words}")
             return
         }
     }
@@ -114,19 +115,23 @@ object Narrator {
                 val title = p.optString("title")
                 val c = p.optJSONArray("coordinates")?.optJSONObject(0) ?: continue
                 val score = p.optInt("length")
-                if (title in heard || score < 8_000 || dull.containsMatchIn(title + " " + p.optString("description"))) continue
+                // With the AI a place can come round again, told from another side
+                if ((!Storyteller.ready && title in heard) || score < 8_000 || dull.containsMatchIn(title + " " + p.optString("description"))) continue
                 all[title] = Spot(title, c.getDouble("lat"), c.getDouble("lon"), score, r.along[i])
             }
             at += step
         }
         val picks = ArrayList<Spot>()
-        for (s in all.values.sortedByDescending { it.score }) {
+        for (s in all.values.sortedByDescending { if (it.title in heard) it.score / 3 else it.score }) {
             if (picks.size >= 8) break
             if (picks.none { kotlin.math.abs(it.along - s.along) < APART_M }) picks += s
         }
         return picks.filter { s ->
-            val page = wiki("prop=extracts&exintro=1&explaintext=1&exsentences=3&titles=" + URLEncoder.encode(s.title, "UTF-8"))
-            s.words = tidy(page?.optJSONObject(0)?.optString("extract").orEmpty())
+            val page = wiki("prop=extracts&exintro=1&explaintext=1&exsentences=${if (Storyteller.ready) 10 else 3}&titles=" + URLEncoder.encode(s.title, "UTF-8"))
+            val source = page?.optJSONObject(0)?.optString("extract").orEmpty()
+            val story = if (source.length > 40) Storyteller.tell(s.title, source) else null
+            s.ai = story != null
+            s.words = story ?: tidy(source)
             s.words.length > 40
         }
     }

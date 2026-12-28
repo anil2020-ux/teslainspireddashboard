@@ -54,6 +54,7 @@ import com.driveos.data.TripsRepo
 import com.driveos.data.VehicleMath
 import com.driveos.service.CompatItem
 import com.driveos.service.PowerScreen
+import com.driveos.service.Storyteller
 import com.driveos.service.SpeedAlertManager
 import com.driveos.service.Support
 import com.driveos.service.SystemInfo
@@ -273,6 +274,11 @@ private fun MapTab(s: AppSettings) {
     }
     val tomtom by NavRepo.tomtomStatus.collectAsStateWithLifecycle()
     SettingRow("Arrival times", if (s.tomtomKey.isBlank()) "Without a TomTom key these are estimates with no traffic" else tomtom) {}
+    val story by Storyteller.status.collectAsStateWithLifecycle()
+    SettingRow("AI trip storyteller", story) {}
+    Field("Claude API key (paid, from platform.claude.com)", s.aiKey, Modifier.padding(vertical = 14.dp)) { v ->
+        Prefs.update { it.copy(aiKey = v.trim()) }
+    }
     Field("TomTom API key (free at developer.tomtom.com)", s.tomtomKey, Modifier.padding(vertical = 14.dp)) { v ->
         Prefs.update { it.copy(tomtomKey = v, traffic = v.isNotBlank()) }
     }

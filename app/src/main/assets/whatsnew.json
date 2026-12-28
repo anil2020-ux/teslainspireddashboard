@@ -1,5 +1,12 @@
 [
   {
+    "code": 27,
+    "name": "0.10.7",
+    "features": [
+      "Trip facts can be retold by AI in a new way each time (add your Claude API key in Settings)"
+    ]
+  },
+  {
     "code": 26,
     "name": "0.10.6",
     "features": [

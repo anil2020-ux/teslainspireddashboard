@@ -45,6 +45,7 @@ data class AppSettings(
     val mapZoom: Float = 0f,          // set with the + and - buttons on the map
     val traffic: Boolean = false,
     val tomtomKey: String = "",
+    val aiKey: String = "",             // Claude API key, for the trip storyteller
 
     // Vehicle
     val vehicleName: String = "2013 Toyota Corolla",
@@ -168,6 +169,7 @@ object Prefs {
             mapZoom = me.getFloat("mapZoom", d.mapZoom),
             traffic = me.getBoolean("traffic", !sp.getString("tomtomKey", "").isNullOrBlank()),
             tomtomKey = sp.getString("tomtomKey", d.tomtomKey) ?: d.tomtomKey,
+            aiKey = sp.getString("aiKey", d.aiKey) ?: d.aiKey,
             vehicleName = sp.getString("vehicleName", d.vehicleName) ?: d.vehicleName,
             tankGal = sp.getFloat("tankGal", d.tankGal),
             mpg = sp.getFloat("mpg", d.mpg),
@@ -241,6 +243,7 @@ object Prefs {
         // Belongs to the car, shared by every driver
         sp.edit()
             .putString("tomtomKey", s.tomtomKey)
+            .putString("aiKey", s.aiKey)
             .putString("vehicleName", s.vehicleName)
             .putFloat("tankGal", s.tankGal)
             .putFloat("mpg", s.mpg)
