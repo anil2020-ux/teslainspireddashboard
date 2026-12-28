@@ -4,7 +4,10 @@
     "name": "0.10.1",
     "features": [
       "Smart zoom: wide on fast roads so you see what's around, close in before turns and exits",
-      "Tablet battery level in the top right corner"
+      "Tablet battery level in the top right corner",
+      "Add gas, food or coffee stops along your route",
+      "Traffic jam, school zone, roadwork and closure warnings",
+      "Parking suggestions near your destination and highway style turn signs"
     ]
   },
   {
