@@ -40,7 +40,7 @@ data class AppSettings(
     val markerSize: Int = 110,
     val headingUp: Boolean = true,
     val nightLook: String = "Black",    // Black, Carbon, Midnight, Graphite, Ocean
-    val mapTheme: String = "Auto",    // Day, Night, Auto
+    val mapTheme: String = "Night",    // Day, Night, Auto
     val zoomWithSpeed: Boolean = true,
     val mapZoom: Float = 0f,          // set with the + and - buttons on the map
     val traffic: Boolean = false,
