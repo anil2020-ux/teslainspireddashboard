@@ -161,7 +161,7 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
         modifier.card().background(Color(0xD90B0D10)).blockTouches().padding(start = 24.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
             if (n.continuation != null) T("Stop: ${n.dest.name}", 14, C.dim, FontWeight.SemiBold, maxLines = 1)
             if (route == null) T(n.dest.name, 20, weight = FontWeight.SemiBold, maxLines = 1)
@@ -169,7 +169,7 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
                 val eta = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date(System.currentTimeMillis() + (n.remainSec * 1000).toLong()))
                 val tint = trafficColor(route)
                 T(minutes(n.remainSec), 40, tint, FontWeight.Bold, maxLines = 1)
-                T("$eta  \u2022  ${NavRepo.distanceText(n.remainM, s)}", 20, tint, FontWeight.Medium, maxLines = 1)
+                T("$eta  \u2022  ${NavRepo.distanceText(n.remainM, s)}", 18, tint, FontWeight.Medium, maxLines = 1)
                 T(when {
                     route.live && route.delaySec >= 60 -> "${route.delaySec / 60} min of traffic"
                     route.live -> "Live traffic"
@@ -181,10 +181,10 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
                 }
             }
         }
-        if (route != null && !n.arrived && !n.parking) Btn(if (n.continuation == null) "+ Stop" else "Edit stop", Modifier.width(100.dp), height = 64.dp) {
+        if (route != null && !n.arrived && !n.parking) Btn(if (n.continuation == null) "+ Stop" else "Edit stop", Modifier.width(86.dp), height = 60.dp) {
             NavRepo.stopMenu.value = !NavRepo.stopMenu.value
         }
-        IconBtn(Ic.close, "End route", size = 64.dp, iconSize = 30.dp, background = Color(0xFFB3322F), corner = 32.dp) { NavRepo.stop() }
+        IconBtn(Ic.close, "End route", size = 60.dp, iconSize = 30.dp, background = Color(0xFFB3322F), corner = 32.dp) { NavRepo.stop() }
       }
       if (s.showOdo) TripOdometer(s)
     }
