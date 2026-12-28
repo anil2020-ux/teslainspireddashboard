@@ -26,7 +26,7 @@ Map: OpenFreeMap © OpenMapTiles Data from OpenStreetMap. Weather: Open-Meteo.co
 
 The work lives on `codex/smart-map`. It started from main at `b41f937`, which already included the fuel editor, garage, trip history, phone favorites and expanded player. No version change, release, merge or change to `whatsnew.json` is part of this work. The app still targets SDK 28 and supports Android 8 and newer.
 
-Start with `git fetch origin` and inspect `git diff b41f937...origin/codex/smart-map`. Review the current main separately before integrating. Another contributor owns camera behavior, zoom, SmartZoom, tilt, snapping and day/night styling. Preserve those changes during conflict resolution. The changes to `MapLayer.kt` are limited to incident images, a source, a symbol layer and its data. The extra OpenStreetMap construction geometry stays outside the speed-limit road matcher.
+Start with `git fetch origin` and inspect `git diff b41f937...origin/codex/smart-map`. Review the current main separately before integrating. Another contributor owns camera behavior, zoom, SmartZoom, tilt, snapping and day/night styling. Preserve those changes during conflict resolution. The changes to `MapLayer.kt` are limited to incident symbols and removal of the permanent credit overlay. The extra OpenStreetMap construction geometry stays outside the speed-limit road matcher.
 
 | Branch milestone | What changed |
 | --- | --- |
@@ -34,6 +34,10 @@ Start with `git fetch origin` and inspect `git diff b41f937...origin/codex/smart
 | `52bdd1f` | Speed-sensitive ETA and per-driver jam and school warning switches |
 | `20b9ac5` | Nearby construction and closure map signs with sound controls |
 | Closure detours | A reported closure can trigger an automatic switch to a longer available bypass. The criteria and limits are below. |
+
+### Map credits
+
+The map has no permanent provider label. On startup, the dock displays OpenMapTiles and OpenStreetMap credits for 5.5 seconds after the initial splash. It includes TomTom when a key is configured. This uses the space between the app shortcuts and volume controls without blocking input. **Settings → About → Map data licences** links to the OpenStreetMap copyright page. Provider credits remain available in About. Review applicable provider terms before distribution, including terms for the particular TomTom subscription.
 
 ### What a driver sees
 

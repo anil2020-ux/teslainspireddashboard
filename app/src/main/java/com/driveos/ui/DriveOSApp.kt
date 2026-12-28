@@ -127,11 +127,14 @@ private fun Home(s: AppSettings) {
     val wide = screen == Screen.TRIPS || (expanded && screen == Screen.MUSIC)
     LaunchedEffect(screen) { if (screen != Screen.MUSIC) expanded = false }
     var askLimit by remember { mutableStateOf(false) }
+    var startupCredits by rememberSaveable { mutableStateOf(true) }
     var booting by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         delay(720)
         booting = false
+        delay(5500) // Keep credits readable through the splash fade without delaying controls.
+        startupCredits = false
     }
 
     // A launcher never closes on Back
@@ -191,15 +194,7 @@ private fun Home(s: AppSettings) {
                         .padding(start = 426.dp, bottom = 100.dp).width(286.dp))
                     MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
                 }
-                MapCredit(
-                    s,
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = if (screen == Screen.MAP) 16.dp else 452.dp, bottom = 88.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xA60B0D10))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+
             }
         }
 
@@ -263,7 +258,7 @@ private fun Home(s: AppSettings) {
             }
         }
 
-        Dock(screen, Modifier.align(Alignment.BottomStart)) {
+        Dock(screen, startupCredits, s.tomtomKey.isNotBlank(), Modifier.align(Alignment.BottomStart)) {
             expanded = it == Screen.MUSIC && !(screen == Screen.MUSIC && expanded)
             screen = it
         }
@@ -561,7 +556,7 @@ private fun SpeedCluster(s: AppSettings, modifier: Modifier, onSetLimit: () -> U
 }
 
 @Composable
-private fun Dock(current: Screen, modifier: Modifier, onPick: (Screen) -> Unit) {
+private fun Dock(current: Screen, startupCredits: Boolean, tomTom: Boolean, modifier: Modifier, onPick: (Screen) -> Unit) {
     val context = LocalContext.current
     val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     var vol by remember { mutableStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
@@ -588,7 +583,12 @@ private fun Dock(current: Screen, modifier: Modifier, onPick: (Screen) -> Unit) 
                 background = bg, tint = fg,
             ) { onPick(sc) }
         }
-        Spacer(Modifier.weight(1f))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            if (startupCredits) T(
+                "© OpenMapTiles\n© OpenStreetMap contributors" + if (tomTom) "\nTraffic © TomTom" else "",
+                13, C.dim, align = TextAlign.Center,
+            )
+        }
         Btn("−", Modifier.size(56.dp), Color.Transparent) { step(AudioManager.ADJUST_LOWER) }
         Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             T("Volume", 12, C.dim)

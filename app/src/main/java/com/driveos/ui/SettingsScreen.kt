@@ -400,12 +400,16 @@ private fun AboutTab() {
     val context = LocalContext.current
     val status by Updater.status.collectAsStateWithLifecycle()
     SettingRow("DriveOS ${BuildConfig.VERSION_NAME}", status) { Btn("Check for updates") { Updater.check(asked = true) } }
+    SettingRow("Map data licences", "OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors (ODbL)") {
+        Btn("Open licence") {
+            context.open(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.openstreetmap.org/copyright")))
+        }
+    }
     Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         T("What's new", 16)
         FeatureList(remember { Updater.history(context) })
     }
     SettingRow("Android") { T("${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", 15) }
-    SettingRow("Map", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap") {}
     SettingRow("Speed limits", "© OpenStreetMap contributors, through Overpass API") {}
     SettingRow("Weather", "Open-Meteo.com, CC BY 4.0") {}
     SettingRow("Search and routes", "Photon by Komoot, OSRM on the FOSSGIS server, © OpenStreetMap contributors") {}

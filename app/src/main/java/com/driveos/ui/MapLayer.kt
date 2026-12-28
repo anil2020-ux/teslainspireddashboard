@@ -153,7 +153,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     LaunchedEffect(mapView) {
         mapView.getMapAsync { m ->
             m.uiSettings.isLogoEnabled = false
-            m.uiSettings.isAttributionEnabled = false   // credit line is drawn by MapCredit
+            m.uiSettings.isAttributionEnabled = false   // credits appear in the startup dock and Settings > About
             m.uiSettings.isCompassEnabled = false
             m.cameraPosition = CameraPosition.Builder().target(LatLng(39.5, -98.35)).zoom(3.0).build()
             m.addOnCameraMoveStartedListener { reason ->
@@ -474,15 +474,6 @@ private fun DrawScope.drawCar(color: Color) {
     drawRoundRect(Color(0xFFFFF3D6), Offset(6f, -33f), Size(7f, 3f), CornerRadius(1.5f))
     drawRoundRect(Color(0xFFFF3B30), Offset(-14f, 30f), Size(8f, 3f), CornerRadius(1.5f))
     drawRoundRect(Color(0xFFFF3B30), Offset(6f, 30f), Size(8f, 3f), CornerRadius(1.5f))
-}
-
-/** Credit the map data licenses require. */
-@Composable
-fun MapCredit(s: AppSettings, modifier: Modifier = Modifier) {
-    T(
-        "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" + if (trafficOn(s)) " · Traffic © TomTom" else "",
-        11, Color(0xFFC4CBD3), modifier = modifier,
-    )
 }
 
 /** The points of [r] from [from] meters along it to the end. */
