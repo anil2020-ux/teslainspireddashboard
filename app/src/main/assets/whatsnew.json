@@ -1,5 +1,12 @@
 [
   {
+    "code": 23,
+    "name": "0.10.3",
+    "features": [
+      "Smart zoom goes much closer just before turns and exits"
+    ]
+  },
+  {
     "code": 22,
     "name": "0.10.2",
     "features": [
