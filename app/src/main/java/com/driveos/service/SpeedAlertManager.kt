@@ -91,6 +91,11 @@ class SpeedAlertManager(context: Context) {
     }
 
     /** Settings > Speed alerts > Play */
+    fun incident(volume: Int) {
+        val v = volume / 180f
+        sounds.play(ding, v, v, 1, 0, 1f)
+    }
+
     private var lastSchool = -1L
 
     fun schoolZone(inside: Boolean, muted: Boolean, volume: Int) {

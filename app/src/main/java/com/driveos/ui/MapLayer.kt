@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import com.driveos.service.DayNight
 import com.driveos.service.RoadSnap
 import com.driveos.service.NavRepo
+import com.driveos.service.RoadIncidents
 import com.driveos.service.Route
 import com.driveos.service.CarFeaturesRepo
 import com.driveos.service.Place
@@ -197,6 +198,9 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             style.addSource(GeoJsonSource("dest"))
             style.addSource(GeoJsonSource("turn"))
             style.addSource(GeoJsonSource("signs"))
+            style.addSource(GeoJsonSource("incidents"))
+            style.addImage(RoadIncidents.WORK, incidentIcon(density.density, false))
+            style.addImage(RoadIncidents.CLOSED, incidentIcon(density.density, true))
             style.addImage("stop", stopSign(density.density))
             style.addImage("light", trafficLight(density.density))
             style.addImage("crossing", railCrossing(density.density))
@@ -228,8 +232,21 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                 PropertyFactory.iconImage(Expression.get("kind")), PropertyFactory.iconPadding(6f),
                 PropertyFactory.iconPitchAlignment("viewport"),
             ).apply { minZoom = 15f })
+            style.addLayer(SymbolLayer("incident-markers", "incidents").withProperties(
+                PropertyFactory.iconImage(Expression.get("kind")),
+                PropertyFactory.iconPitchAlignment("viewport"), PropertyFactory.iconAllowOverlap(true),
+            ))
             styled++
         }
+    }
+
+    val incidents by RoadIncidents.signs.collectAsStateWithLifecycle()
+    LaunchedEffect(map, styled, incidents, s.incidentSigns) {
+        val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("incidents") ?: return@LaunchedEffect
+        val visible = if (s.incidentSigns) incidents else emptyList()
+        src.setGeoJson(FeatureCollection.fromFeatures(visible.asReversed().map { sign ->
+            Feature.fromGeometry(Point.fromLngLat(sign.lon, sign.lat)).apply { addStringProperty("kind", sign.kind) }
+        }))
     }
 
     val signs by DriveState.roadSigns.collectAsStateWithLifecycle()
@@ -547,4 +564,35 @@ private fun stretch(r: Route, from: Double, to: Double): List<Point> {
         out += at(to)
     }
     return out
+}
+
+private fun incidentIcon(density: Float, closed: Boolean): Bitmap {
+    val px = (38 * density).roundToInt().coerceAtLeast(32)
+    val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    canvas.scale(px / 40f, px / 40f)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    if (closed) {
+        paint.color = android.graphics.Color.WHITE
+        canvas.drawCircle(20f, 20f, 19f, paint)
+        paint.color = 0xFFE22C31.toInt()
+        canvas.drawCircle(20f, 20f, 17f, paint)
+        paint.color = android.graphics.Color.WHITE
+        canvas.drawRoundRect(8f, 17f, 32f, 23f, 1f, 1f, paint)
+    } else {
+        canvas.save()
+        canvas.rotate(45f, 20f, 20f)
+        paint.color = 0xFF121212.toInt()
+        canvas.drawRoundRect(5f, 5f, 35f, 35f, 4f, 4f, paint)
+        paint.color = 0xFFFF961E.toInt()
+        canvas.drawRoundRect(7f, 7f, 33f, 33f, 3f, 3f, paint)
+        canvas.restore()
+        paint.color = 0xFF121212.toInt()
+        canvas.drawCircle(20f, 10f, 2.6f, paint)
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = 3f
+        canvas.drawLines(floatArrayOf(18f,14f,14f,21f, 14f,21f,12f,27f, 14f,21f,19f,23f,
+            19f,23f,19f,29f, 18f,14f,22f,19f, 13f,15f,27f,25f, 24f,26f,29f,26f), paint)
+    }
+    return bitmap
 }

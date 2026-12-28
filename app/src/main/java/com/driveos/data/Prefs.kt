@@ -21,6 +21,8 @@ data class AppSettings(
     // Speed alerts
     val speedWarn: Boolean = true,
     val jamCard: Boolean = true,
+    val incidentSigns: Boolean = true,
+    val incidentSound: Boolean = true,
     val jamVoice: Boolean = true,
     val schoolCard: Boolean = true,
     val schoolChime: Boolean = true,
@@ -138,6 +140,8 @@ object Prefs {
             accent = me.getLong("accent", d.accent),
             speedWarn = me.getBoolean("speedWarn", d.speedWarn),
             jamCard = me.getBoolean("jamCard", d.jamCard),
+            incidentSigns = me.getBoolean("incidentSigns", d.incidentSigns),
+            incidentSound = me.getBoolean("incidentSound", d.incidentSound),
             jamVoice = me.getBoolean("jamVoice", d.jamVoice),
             schoolCard = me.getBoolean("schoolCard", d.schoolCard),
             schoolChime = me.getBoolean("schoolChime", d.schoolChime),
@@ -191,6 +195,8 @@ object Prefs {
             .putLong("accent", s.accent)
             .putBoolean("speedWarn", s.speedWarn)
             .putBoolean("jamCard", s.jamCard)
+            .putBoolean("incidentSigns", s.incidentSigns)
+            .putBoolean("incidentSound", s.incidentSound)
             .putBoolean("jamVoice", s.jamVoice)
             .putBoolean("schoolCard", s.schoolCard)
             .putBoolean("schoolChime", s.schoolChime)

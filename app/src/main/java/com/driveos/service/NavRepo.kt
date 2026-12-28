@@ -31,7 +31,7 @@ data class NavStep(val text: String, val turn: Turn, val at: Double, val lanes: 
     val exit: String = "", val shield: String = "", val towns: String = "")
 
 /** A slow stretch of a route, in meters from its start. [heavy] is shown red, otherwise yellow. */
-data class Jam(val from: Double, val to: Double, val heavy: Boolean, val delaySec: Int = 0)
+data class Jam(val from: Double, val to: Double, val heavy: Boolean, val delaySec: Int = 0, val incident: String? = null)
 
 /** [lats]/[lons] is the line on the map, [along] the meters from the start at each point. */
 /** [tolls] are the stretches that cost money, in meters from the start. */
@@ -545,7 +545,12 @@ object NavRepo {
                 // Major delays, closures and near standstills are red; lighter slowdowns are yellow
                 val heavy = it.optInt("magnitudeOfDelay") >= 3 || it.optString("simpleCategory") == "ROAD_CLOSURE" ||
                     it.optInt("effectiveSpeedInKmh", 100) < 20
-                Jam(along[it.optInt("startPointIndex").coerceIn(0, along.lastIndex)], along[it.optInt("endPointIndex").coerceIn(0, along.lastIndex)], heavy, it.optInt("delayInSeconds", 0))
+                Jam(along[it.optInt("startPointIndex").coerceIn(0, along.lastIndex)], along[it.optInt("endPointIndex").coerceIn(0, along.lastIndex)], heavy, it.optInt("delayInSeconds", 0),
+                    when (it.optString("simpleCategory")) {
+                        "ROAD_CLOSURE", "ROAD_CLOSED" -> RoadIncidents.CLOSED
+                        "ROAD_WORKS", "ROADWORKS", "CONSTRUCTION" -> RoadIncidents.WORK
+                        else -> null
+                    })
             }
         val withLanes = steps.toMutableList()
         (0 until sections.length()).map { sections.getJSONObject(it) }.filter { it.optString("sectionType") == "LANES" }.forEach { sec ->

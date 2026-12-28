@@ -163,12 +163,21 @@ class DriveService : Service(), LocationListener {
         main.post(work)
     }
 
+    private val incidentWarnings = IncidentWarnings()
+
     private fun useFix(fix: Fix) {
         CarFeaturesRepo.onFix(this, fix)
         TripTracker.onFix(this, fix)
         NavRepo.onFix(fix)
         SpeedLimitRepo.onFix(fix, scope)
         val settings = Prefs.settings.value
+        if (settings.incidentSigns || settings.incidentSound) {
+            RoadIncidents.update(fix, settings.tomtomKey.trim(), scope)
+            if (settings.incidentSound && !DriveState.alertsMuted.value && settings.warnVolume > 0 &&
+                incidentWarnings.check(NavRepo.nav.value, RoadIncidents.signs.value, SystemClock.elapsedRealtime())) {
+                alerts.incident(settings.warnVolume)
+            }
+        }
         alerts.schoolZone(SpeedLimitRepo.schoolZone.value, DriveState.alertsMuted.value || !settings.schoolChime, settings.warnVolume)
         DriveState.overLimit.value = alerts.update(
             mph = fix.mph,
