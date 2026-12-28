@@ -44,6 +44,10 @@ dt 58 40; shot nearby-recent
 tapText "Coffee"; sleep 6; shot nearby-coffee
 dt 58 40; dt 58 40; shot nearby-again
 tapText "Clear history"; shot nearby-cleared
+dt 227 40; sleep 3; tapText "+ Stop"; sleep 2; shot stop-menu
+tapText "Address or place"; sleep 3; shot stop-search
+tapText "Coffee"; sleep 8; tapText "Coffee Techs"; sleep 14; shot stop-added
+tapText "Edit stop"; sleep 2; shot stop-edit
 dt 730 40; lt 132 469; shot about
 # Updater: install an old test build that looks for updates on this machine, and update it for real
 pkill -f "emu geo fix" || true; kill %1 2>/dev/null || true; wait 2>/dev/null

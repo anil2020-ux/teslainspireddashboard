@@ -36,7 +36,7 @@ internal fun HighwaySign(step: NavStep) {
 }
 
 @Composable
-internal fun RouteTools(n: NavState?, s: AppSettings, modifier: Modifier) {
+internal fun RouteTools(n: NavState?, s: AppSettings, modifier: Modifier, onSearch: () -> Unit) {
     val school by SpeedLimitRepo.schoolZone.collectAsStateWithLifecycle()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (school && s.schoolCard) Notice("School zone", "Watch for children")
@@ -48,13 +48,7 @@ internal fun RouteTools(n: NavState?, s: AppSettings, modifier: Modifier) {
             Notice("Jam in " + NavRepo.distanceText(jam.meters, s), if (jam.delaySec > 0) "$label  ·  ${jam.delay}" else jam.delay)
         }
         if (n?.route != null && !n.arrived) key(n.dest) {
-            val next = n.continuation
-            if (next == null && !n.parking) Stops(n, s)
-            else if (next != null) Column(Modifier.fillMaxWidth().card().background(C.panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                T("Stop  ·  ${n.dest.name}", 17, weight = FontWeight.SemiBold, maxLines = 1)
-                T("Then  ${next.destination.name}", 15, C.dim, maxLines = 1)
-                Btn("Skip stop", Modifier.fillMaxWidth(), height = 56.dp) { NavRepo.skipStop() }
-            }
+            if (!n.parking) Stops(n, s, onSearch)
         }
     }
 }
@@ -68,14 +62,14 @@ private fun Notice(title: String, detail: String) {
 }
 
 @Composable
-private fun Stops(n: NavState, s: AppSettings) {
+private fun Stops(n: NavState, s: AppSettings, onSearch: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var choosing by remember { mutableStateOf(false) }
+    val choosing by NavRepo.stopMenu.collectAsStateWithLifecycle()
     var kind by remember { mutableStateOf<StopKind?>(null) }
     var dismissed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
-    val close = n.remainM <= 1000
+    val close = n.continuation == null && n.remainM <= 1000
     val category = kind ?: if (!choosing && close && !dismissed) StopKind.PARKING else null
     val parking = category == StopKind.PARKING
     var choices by remember(category) { mutableStateOf<List<StopChoice>?>(null) }
@@ -86,12 +80,9 @@ private fun Stops(n: NavState, s: AppSettings) {
         choices = withContext(Dispatchers.IO) { runCatching { RoutePlaces.find(n, fix, category) }.getOrNull() }
         error = choices == null
     }
-    fun reset() { kind = null; choosing = false; dismissed = true; error = false }
+    fun reset() { kind = null; NavRepo.stopMenu.value = false; dismissed = true; error = false }
     val options = choices
-    if (!busy && ((parking && options.isNullOrEmpty()) || (category == null && !choosing))) {
-        Btn("Add stop", Modifier.fillMaxWidth(), C.button, height = 58.dp) { choosing = true }
-        return
-    }
+    if (!busy && !choosing && (category == null || (parking && options.isNullOrEmpty()))) return
     Column(Modifier.fillMaxWidth().card().background(C.panel).blockTouches().padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
@@ -124,14 +115,18 @@ private fun Stops(n: NavState, s: AppSettings) {
                 }
                 Btn("Dismiss", Modifier.fillMaxWidth(), height = 52.dp) { reset() }
             }
-            choosing -> {
-                T("Along your route", 17, weight = FontWeight.SemiBold, modifier = Modifier.padding(8.dp))
-                listOf(StopKind.GAS, StopKind.FOOD, StopKind.COFFEE).forEach {
-                    Btn(it.label, Modifier.fillMaxWidth(), height = 58.dp) { kind = it }
+            else -> {
+                val editing = n.continuation != null
+                T(if (editing) "Edit stop" else "Add stop", 17, weight = FontWeight.SemiBold, modifier = Modifier.padding(8.dp))
+                if (editing) Btn("Remove stop", Modifier.fillMaxWidth(), height = 56.dp) { NavRepo.skipStop() }
+                Btn("Address or place", Modifier.fillMaxWidth(), LocalAccent.current, C.onAccent, 58.dp) {
+                    NavRepo.pickingStop.value = true; NavRepo.stopMenu.value = false; onSearch()
                 }
-                Btn("Cancel", Modifier.fillMaxWidth(), height = 52.dp) { reset() }
+                listOf(StopKind.GAS, StopKind.FOOD, StopKind.COFFEE).forEach {
+                    Btn(it.label, Modifier.fillMaxWidth(), height = 52.dp) { kind = it }
+                }
+                Btn("Cancel", Modifier.fillMaxWidth(), height = 48.dp) { reset() }
             }
-            else -> Btn("Add stop", Modifier.fillMaxWidth(), height = 56.dp) { choosing = true }
         }
     }
 }

@@ -90,6 +90,10 @@ object NavRepo {
     val nav = MutableStateFlow<NavState?>(null)
     val preview = MutableStateFlow<Preview?>(null)
     val faster = MutableStateFlow<Faster?>(null)
+    /** The add or edit stop choices are open. */
+    val stopMenu = MutableStateFlow(false)
+    /** The next place picked in search becomes a stop on the way, not a new destination. */
+    val pickingStop = MutableStateFlow(false)
     /** Counts changes of route made by the driver, so an answer for an old one is thrown away. */
     private var generation = 0
     private var checking = false
@@ -254,12 +258,14 @@ object NavRepo {
     suspend fun addStop(expected: NavState, place: Place, parking: Boolean): Boolean {
         val f = DriveState.fix.value ?: return false
         val asked = generation
-        if (expected.route !== nav.value?.route || expected.continuation != null) return false
+        if (expected.route !== nav.value?.route) return false
+        // Changing a stop keeps the place you were really going to
+        val end = expected.continuation?.destination ?: expected.dest
         val legs = kotlinx.coroutines.withContext(Dispatchers.IO) {
             runCatching {
                 val first = options(f, place, expected.allowTolls).first()
                 val atStop = f.copy(lat = place.lat, lon = place.lon, speedMps = 0f, hasBearing = false)
-                val next = if (parking) null else Continuation(expected.dest, options(atStop, expected.dest, expected.allowTolls).first())
+                val next = if (parking) null else Continuation(end, options(atStop, end, expected.allowTolls).first())
                 first to next
             }.getOrNull()
         } ?: return false
@@ -268,11 +274,14 @@ object NavRepo {
         spoken.clear()
         lastRouteAt = System.currentTimeMillis()
         use(place, legs.first, expected.allowTolls, legs.second, parking)
-        say(if (parking) "Routing to ${place.name}" else "Stopping at ${place.name}, then continuing to ${expected.dest.name}")
+        stopMenu.value = false
+        if (!parking) remember(place)
+        say(if (parking) "Routing to ${place.name}" else "Stopping at ${place.name}, then continuing to ${end.name}")
         return true
     }
 
     fun skipStop() {
+        stopMenu.value = false
         continueDrive()
         reroute()
     }
@@ -287,7 +296,7 @@ object NavRepo {
         say("Continuing to ${next.destination.name}")
     }
 
-    fun stop() { generation++; nav.value = null; faster.value = null }
+    fun stop() { generation++; nav.value = null; faster.value = null; stopMenu.value = false; pickingStop.value = false }
 
     fun switchToFaster() {
         val n = nav.value ?: return

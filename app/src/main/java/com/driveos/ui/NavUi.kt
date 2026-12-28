@@ -1,5 +1,8 @@
 package com.driveos.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
 import com.driveos.data.VehicleMath
 import com.driveos.data.TripsRepo
 import androidx.compose.runtime.mutableIntStateOf
@@ -160,6 +163,7 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
     ) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
+            if (n.continuation != null) T("Stop: ${n.dest.name}", 14, C.dim, FontWeight.SemiBold, maxLines = 1)
             if (route == null) T(n.dest.name, 20, weight = FontWeight.SemiBold, maxLines = 1)
             else {
                 val eta = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date(System.currentTimeMillis() + (n.remainSec * 1000).toLong()))
@@ -176,6 +180,9 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
                     T(if (it.start <= gone) "On a toll road" else "Toll road in ${NavRepo.distanceText(it.start - gone, s)}", 15, C.amber, FontWeight.SemiBold, maxLines = 1)
                 }
             }
+        }
+        if (route != null && !n.arrived && !n.parking) Btn(if (n.continuation == null) "+ Stop" else "Edit stop", Modifier.width(100.dp), height = 64.dp) {
+            NavRepo.stopMenu.value = !NavRepo.stopMenu.value
         }
         IconBtn(Ic.close, "End route", size = 64.dp, iconSize = 30.dp, background = Color(0xFFB3322F), corner = 32.dp) { NavRepo.stop() }
       }
@@ -265,7 +272,18 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
     var saving by remember { mutableStateOf<SavedPlaceSlot?>(null) }
     var voiceNote by remember { mutableStateOf<String?>(null) }
     var cleared by remember { mutableIntStateOf(0) }
-    fun drive(p: Place) { NavRepo.start(p); MapUi.follow.value = true; onStarted() }
+    val picking by NavRepo.pickingStop.collectAsStateWithLifecycle()
+    val stopping = picking && nav?.route != null && nav?.arrived == false
+    DisposableEffect(Unit) { onDispose { NavRepo.pickingStop.value = false } }
+    val scope = rememberCoroutineScope()
+    fun drive(p: Place) {
+        val current = nav
+        if (stopping && current != null) scope.launch {
+            voiceNote = "Adding the stop\u2026"
+            if (NavRepo.addStop(current, p, false)) { MapUi.follow.value = true; onStarted() }
+            else voiceNote = "Couldn't add that stop. Try again."
+        } else { NavRepo.start(p); MapUi.follow.value = true; onStarted() }
+    }
     // A tapped result is either somewhere to go, or the place being saved as Home, Work or Favorite
     fun go(p: Place) {
         val slot = saving
@@ -286,7 +304,7 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
     LaunchedEffect(moving) { if (moving) saving = null }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!typing) T("Where to?", 22, weight = FontWeight.SemiBold)
+        if (!typing) T(if (stopping) "Add a stop" else "Where to?", 22, weight = FontWeight.SemiBold)
         if (!typing && !moving) CarSavedPlaces(saving, { saving = it }) { drive(it) }
         if (!typing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Gas" to "gas station", "Food" to "restaurant", "Coffee" to "coffee", "Parking" to "parking").forEach { (label, words) ->

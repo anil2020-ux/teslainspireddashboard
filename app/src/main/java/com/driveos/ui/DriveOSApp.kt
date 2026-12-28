@@ -188,7 +188,7 @@ private fun Home(s: AppSettings) {
                     if (offer != null && n != null) FasterCard(offer, above.padding(start = 16.dp).width(396.dp))
                     else GasSuggestion(s, above)
                     if (!wide) RouteTools(n, s, Modifier.align(Alignment.BottomStart)
-                        .padding(start = 426.dp, bottom = 100.dp).width(286.dp))
+                        .padding(start = 426.dp, bottom = 100.dp).width(286.dp)) { screen = Screen.SEARCH }
                     MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
                 }
                 MapCredit(
