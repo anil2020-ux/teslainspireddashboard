@@ -29,9 +29,12 @@ data class Lane(val arrows: List<Turn>, val follow: Turn?)
 
 data class NavStep(val text: String, val turn: Turn, val at: Double, val lanes: List<Lane> = emptyList())
 
+/** A slow stretch of a route, in meters from its start. [heavy] is shown red, otherwise yellow. */
+data class Jam(val from: Double, val to: Double, val heavy: Boolean)
+
 /** [lats]/[lons] is the line on the map, [along] the meters from the start at each point. */
 /** [tolls] are the stretches that cost money, in meters from the start. */
-class Route(val lats: DoubleArray, val lons: DoubleArray, val along: DoubleArray, val steps: List<NavStep>, val seconds: Double, val live: Boolean = false, val delaySec: Int = 0, val tolls: List<ClosedFloatingPointRange<Double>> = emptyList()) {
+class Route(val lats: DoubleArray, val lons: DoubleArray, val along: DoubleArray, val steps: List<NavStep>, val seconds: Double, val live: Boolean = false, val delaySec: Int = 0, val tolls: List<ClosedFloatingPointRange<Double>> = emptyList(), val jams: List<Jam> = emptyList()) {
     val meters: Double get() = along.lastOrNull() ?: 0.0
     val toll: Boolean get() = tolls.isNotEmpty()
 
@@ -395,7 +398,7 @@ object NavRepo {
 
     private fun fetchTomTom(f: Fix, d: Place, key: String, avoidTolls: Boolean, alternatives: Int): List<Route> {
         val heading = if (f.hasBearing && f.speedMps > 3) "&vehicleHeading=${f.bearing.roundToInt() % 360}" else ""
-        val extra = "&sectionType=toll&maxAlternatives=$alternatives" + if (avoidTolls) "&avoid=tollRoads" else ""
+        val extra = "&sectionType=toll&sectionType=traffic&maxAlternatives=$alternatives" + if (avoidTolls) "&avoid=tollRoads" else ""
         val url = "https://api.tomtom.com/routing/1/calculateRoute/${f.lat},${f.lon}:${d.lat},${d.lon}/json" +
             "?key=${URLEncoder.encode(key, "UTF-8")}&traffic=true&travelMode=car&routeType=fastest&instructionsType=text&language=en-US$heading$extra"
         val body = if (!tomTomLanes) get(url) else try {
@@ -442,6 +445,14 @@ object NavRepo {
             .filter { it.optString("sectionType").startsWith("TOLL") }
             .map { along[it.optInt("startPointIndex").coerceIn(0, along.lastIndex)]..along[it.optInt("endPointIndex").coerceIn(0, along.lastIndex)] }
             .sortedBy { it.start }
+        val jams = (0 until sections.length()).map { sections.getJSONObject(it) }
+            .filter { it.optString("sectionType") == "TRAFFIC" }
+            .map {
+                // Major delays, closures and near standstills are red; lighter slowdowns are yellow
+                val heavy = it.optInt("magnitudeOfDelay") >= 3 || it.optString("simpleCategory") == "ROAD_CLOSURE" ||
+                    it.optInt("effectiveSpeedInKmh", 100) < 20
+                Jam(along[it.optInt("startPointIndex").coerceIn(0, along.lastIndex)], along[it.optInt("endPointIndex").coerceIn(0, along.lastIndex)], heavy)
+            }
         val withLanes = steps.toMutableList()
         (0 until sections.length()).map { sections.getJSONObject(it) }.filter { it.optString("sectionType") == "LANES" }.forEach { sec ->
             val from = along[sec.optInt("startPointIndex").coerceIn(0, along.lastIndex)]
@@ -454,7 +465,7 @@ object NavRepo {
                 Lane((0 until dirs.length()).map { arrow(dirs.getString(it)) }, lane.optString("follow").takeIf { it.isNotBlank() }?.let(::arrow))
             })
         }
-        return Route(lat.toDoubleArray(), lon.toDoubleArray(), along, withLanes, sum.getDouble("travelTimeInSeconds"), true, sum.optInt("trafficDelayInSeconds", 0), tolls)
+        return Route(lat.toDoubleArray(), lon.toDoubleArray(), along, withLanes, sum.getDouble("travelTimeInSeconds"), true, sum.optInt("trafficDelayInSeconds", 0), tolls, jams)
     }
 
     /** "SLIGHT_RIGHT" (TomTom) or "slight right" (OSRM). */
@@ -484,7 +495,7 @@ object NavRepo {
                     if (match == null) s else s.copy(lanes = match.second.lanes)
                 }
             }
-            Route(r.lats, r.lons, r.along, steps, r.seconds, r.live, r.delaySec, r.tolls)
+            Route(r.lats, r.lons, r.along, steps, r.seconds, r.live, r.delaySec, r.tolls, r.jams)
         }
     }
 

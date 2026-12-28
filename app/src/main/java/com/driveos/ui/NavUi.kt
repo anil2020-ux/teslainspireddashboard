@@ -47,6 +47,7 @@ import com.driveos.data.DriveState
 import com.driveos.data.MapUi
 import com.driveos.data.Prefs
 import com.driveos.service.NavRepo
+import com.driveos.service.Route
 import com.driveos.service.NavState
 import com.driveos.service.Preview
 import com.driveos.service.Faster
@@ -75,6 +76,14 @@ private fun turnIcon(t: Turn): ImageVector = when (t) {
 }
 
 private fun minutes(sec: Double): String = (sec / 60).roundToInt().coerceAtLeast(1).let { if (it >= 60) "${it / 60} h ${it % 60} min" else "$it min" }
+
+/** Green when the way is clear, yellow with some traffic, red with a lot. White when there is no live traffic. */
+private fun trafficColor(r: Route): Color = when {
+    !r.live -> C.text
+    r.delaySec >= 600 || r.delaySec >= r.seconds * 0.3 -> C.red
+    r.delaySec >= 120 -> C.amber
+    else -> C.green
+}
 
 private val turnCard = Color(0xF50A0A0A)   // same near-black as the other cards
 
@@ -149,14 +158,14 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
             if (route == null) T(n.dest.name, 20, weight = FontWeight.SemiBold, maxLines = 1)
             else {
                 val eta = DateFormat.format(if (s.clock24) "H:mm" else "h:mm a", Date(System.currentTimeMillis() + (n.remainSec * 1000).toLong()))
-                val slow = route.live && route.delaySec >= 300
-                T(minutes(n.remainSec), 40, if (slow) C.amber else C.text, FontWeight.Bold, maxLines = 1)
-                T("$eta  \u2022  ${NavRepo.distanceText(n.remainM, s)}", 20, C.text, FontWeight.Medium, maxLines = 1)
+                val tint = trafficColor(route)
+                T(minutes(n.remainSec), 40, tint, FontWeight.Bold, maxLines = 1)
+                T("$eta  \u2022  ${NavRepo.distanceText(n.remainM, s)}", 20, tint, FontWeight.Medium, maxLines = 1)
                 T(when {
                     route.live && route.delaySec >= 60 -> "${route.delaySec / 60} min of traffic"
                     route.live -> "Live traffic"
                     else -> "No live traffic"
-                }, 14, C.dim, maxLines = 1)
+                }, 14, if (route.live) tint else C.dim, maxLines = 1)
                 val gone = route.meters - n.remainM
                 route.tolls.firstOrNull { it.endInclusive > gone }?.let {
                     T(if (it.start <= gone) "On a toll road" else "Toll road in ${NavRepo.distanceText(it.start - gone, s)}", 15, C.amber, FontWeight.SemiBold, maxLines = 1)
@@ -190,11 +199,11 @@ fun RouteChooser(p: Preview, s: AppSettings, modifier: Modifier) {
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        T(minutes(r.seconds), 26, weight = FontWeight.Bold)
+                        T(minutes(r.seconds), 26, trafficColor(r), FontWeight.Bold)
                         T(if (extra <= 0) "Fastest" else "+$extra min", 13, C.dim, modifier = Modifier.weight(1f))
                         if (r.toll) T("TOLL ROAD", 13, C.amber, FontWeight.Bold)
                     }
-                    T("${NavRepo.distanceText(r.meters, s)}  \u2022  arrive $eta", 15)
+                    T("${NavRepo.distanceText(r.meters, s)}  \u2022  arrive $eta", 15, trafficColor(r))
                     val traffic = if (!r.live) "No live traffic" else if (r.delaySec >= 60) "${r.delaySec / 60} min of traffic" else "Light traffic"
                     T(listOfNotNull(r.via?.let { "Via $it" }, traffic).joinToString(" \u00b7 "), 13, C.dim, maxLines = 1)
                 }

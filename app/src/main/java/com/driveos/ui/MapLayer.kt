@@ -177,7 +177,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
 
     LaunchedEffect(map, night, traffic, s.tomtomKey, s.accent, s.nightLook) {
         val m = map ?: return@LaunchedEffect
-        fun line(id: String, color: Int, scale: Float) = LineLayer(id, "route").withProperties(
+        fun line(id: String, color: Int, scale: Float, source: String = "route") = LineLayer(id, source).withProperties(
             PropertyFactory.lineColor(color), PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"),
             PropertyFactory.lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(12, 5f * scale), Expression.stop(16, 9f * scale), Expression.stop(18, 15f * scale))),
         )
@@ -193,6 +193,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             }
             style.addSource(GeoJsonSource("alt"))
             style.addSource(GeoJsonSource("route"))
+            style.addSource(GeoJsonSource("jams"))
             style.addSource(GeoJsonSource("dest"))
             style.addSource(GeoJsonSource("turn"))
             style.addSource(GeoJsonSource("signs"))
@@ -209,6 +210,10 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                 ),
                 line("route-case", if (mono) 0xFF5C5C5C.toInt() else 0xFF1E52B8.toInt(), 1.7f),
                 line("route-line", if (mono) 0xFFEDEDED.toInt() else 0xFF4C92FF.toInt(), 1.25f),
+                // Slow stretches of your own route, painted over its line
+                line("route-jams", 0xFFFFC400.toInt(), 1.25f, "jams").withProperties(
+                    PropertyFactory.lineColor(Expression.match(Expression.get("heavy"), Expression.color(0xFFFFC400.toInt()), Expression.stop("yes", Expression.color(0xFFFF3B30.toInt())))),
+                ),
                 CircleLayer("turn", "turn").withProperties(
                     PropertyFactory.circleRadius(11f), PropertyFactory.circleColor(0xFFFFFFFF.toInt()),
                     PropertyFactory.circleStrokeColor(if (mono) 0xFF000000.toInt() else 0xFF0B1F3D.toInt()), PropertyFactory.circleStrokeWidth(4f),
@@ -276,6 +281,21 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
         style.getSourceAs<GeoJsonSource>("route")?.let { if (pts.isEmpty()) it.setGeoJson(empty) else it.setGeoJson(LineString.fromLngLats(pts)) }
         style.getSourceAs<GeoJsonSource>("dest")?.let { if (route == null) it.setGeoJson(empty) else it.setGeoJson(Point.fromLngLat(route.lons.last(), route.lats.last())) }
+    }
+
+    // With a destination only your own route shows traffic. Driving freely, every road does.
+    val ownTraffic = route?.live == true
+    LaunchedEffect(map, styled, ownTraffic) {
+        map?.style?.takeIf { it.isFullyLoaded }?.getLayer("traffic")
+            ?.setProperties(PropertyFactory.visibility(if (ownTraffic) "none" else "visible"))
+    }
+    LaunchedEffect(map, styled, route, driven) {
+        val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("jams") ?: return@LaunchedEffect
+        val r = route
+        src.setGeoJson(FeatureCollection.fromFeatures(r?.jams.orEmpty().filter { it.to > driven + 5 }.map { jam ->
+            val pts = stretch(r!!, maxOf(jam.from, driven), jam.to)
+            Feature.fromGeometry(LineString.fromLngLats(pts)).apply { addStringProperty("heavy", if (jam.heavy) "yes" else "no") }
+        }))
     }
 
     // White dot where the next turn is
@@ -512,3 +532,19 @@ private fun railCrossing(density: Float): Bitmap {
     return bmp
 }
 
+/** The part of a route's line between two distances from its start. */
+private fun stretch(r: Route, from: Double, to: Double): List<Point> {
+    val out = ArrayList<Point>()
+    for (i in 0 until r.lats.size - 1) {
+        val a = r.along[i]
+        val b = r.along[i + 1]
+        if (b <= from || a >= to || b <= a) continue
+        fun at(d: Double): Point {
+            val t = ((d - a) / (b - a)).coerceIn(0.0, 1.0)
+            return Point.fromLngLat(r.lons[i] + (r.lons[i + 1] - r.lons[i]) * t, r.lats[i] + (r.lats[i + 1] - r.lats[i]) * t)
+        }
+        if (out.isEmpty()) out += at(from)
+        out += at(to)
+    }
+    return out
+}
