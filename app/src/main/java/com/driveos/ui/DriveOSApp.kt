@@ -384,6 +384,7 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onOpen: (Screen) -> Unit)
             StatusItem(Ic.pin, if (gpsOn) "GPS $sats sats" else "GPS off", gpsOn && sats > 0) { onOpen(Screen.MAP) }
             StatusItem(Ic.wifi, if (online) "Online" else "Offline", online) { onOpen(Screen.CONNECT) }
         }
+        BatteryStatus()
     }
 }
 
