@@ -22,7 +22,11 @@ import com.driveos.data.TripsRepo
 import com.driveos.service.DriveService
 import com.driveos.service.MediaRepo
 import com.driveos.ui.DriveOSApp
+import com.driveos.service.DayNight
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -47,7 +51,11 @@ class MainActivity : ComponentActivity() {
         }
 
         lifecycleScope.launch {
-            Prefs.settings.map { it.brightness }.distinctUntilChanged().collect { b ->
+            // Checked every half minute too, so the screen dims by itself at sunset
+            val clock = flow { while (true) { emit(DayNight.isNight()); delay(30_000) } }
+            combine(Prefs.settings, clock) { s, night ->
+                if (!night || !s.dimAtNight) s.brightness else if (s.brightness == 0) 35 else minOf(s.brightness, 35)
+            }.distinctUntilChanged().collect { b ->
                 window.attributes = window.attributes.apply { screenBrightness = if (b <= 0) -1f else b / 100f }
             }
         }

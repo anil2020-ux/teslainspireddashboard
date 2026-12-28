@@ -3,7 +3,8 @@
     "code": 20,
     "name": "0.10.0",
     "features": [
-      "The car now stays on the road line instead of drifting beside it"
+      "The car now stays on the road line instead of drifting beside it",
+      "Light map by day, black after sunset, and the screen dims at night (Settings to change)"
     ]
   },
   {

@@ -10,6 +10,7 @@ data class AppSettings(
     // Display
     val fullScreen: Boolean = true,
     val brightness: Int = 0,          // 0 = follow the device
+    val dimAtNight: Boolean = true,
     val voiceNav: Boolean = true,
     val useTolls: Boolean = false,
     val statusIcons: Boolean = true,
@@ -32,7 +33,7 @@ data class AppSettings(
     val markerSize: Int = 110,
     val headingUp: Boolean = true,
     val nightLook: String = "Black",    // Black, Carbon, Midnight, Graphite, Ocean
-    val mapTheme: String = "Night",   // Day, Night, Auto
+    val mapTheme: String = "Auto",    // Day, Night, Auto
     val zoomWithSpeed: Boolean = true,
     val mapZoom: Float = 0f,          // set with the + and - buttons on the map
     val traffic: Boolean = false,
@@ -120,6 +121,7 @@ object Prefs {
         return AppSettings(
             fullScreen = me.getBoolean("fullScreen", d.fullScreen),
             brightness = me.getInt("brightness", d.brightness),
+            dimAtNight = me.getBoolean("dimAtNight", d.dimAtNight),
             voiceNav = me.getBoolean("voiceNav", d.voiceNav),
             useTolls = me.getBoolean("useTolls", d.useTolls),
             statusIcons = me.getBoolean("statusIcons", d.statusIcons),
@@ -138,7 +140,7 @@ object Prefs {
             markerSize = me.getInt("markerSize", d.markerSize),
             headingUp = me.getBoolean("headingUp", d.headingUp),
             nightLook = me.getString("mapLook2", d.nightLook) ?: d.nightLook,
-            mapTheme = me.getString("mapTheme", d.mapTheme) ?: d.mapTheme,
+            mapTheme = me.getString("mapTheme2", d.mapTheme) ?: d.mapTheme,
             zoomWithSpeed = me.getBoolean("zoomWithSpeed", d.zoomWithSpeed),
             mapZoom = me.getFloat("mapZoom", d.mapZoom),
             traffic = me.getBoolean("traffic", !sp.getString("tomtomKey", "").isNullOrBlank()),
@@ -168,6 +170,7 @@ object Prefs {
         me.edit()
             .putBoolean("fullScreen", s.fullScreen)
             .putInt("brightness", s.brightness)
+            .putBoolean("dimAtNight", s.dimAtNight)
             .putBoolean("voiceNav", s.voiceNav)
             .putBoolean("useTolls", s.useTolls)
             .putBoolean("statusIcons", s.statusIcons)
@@ -186,7 +189,7 @@ object Prefs {
             .putInt("markerSize", s.markerSize)
             .putBoolean("headingUp", s.headingUp)
             .putString("mapLook2", s.nightLook)
-            .putString("mapTheme", s.mapTheme)
+            .putString("mapTheme2", s.mapTheme)
             .putBoolean("zoomWithSpeed", s.zoomWithSpeed)
             .putFloat("mapZoom", s.mapZoom)
             .putBoolean("traffic", s.traffic)

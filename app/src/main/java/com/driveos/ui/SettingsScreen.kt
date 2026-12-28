@@ -237,7 +237,7 @@ private fun MapTab(s: AppSettings) {
     SettingRow("Map direction") {
         Pills(listOf("Heading up" to true, "North up" to false), s.headingUp) { v -> Prefs.update { it.copy(headingUp = v) } }
     }
-    SettingRow("Map theme", "Auto is dark from 6 PM to 7 AM") {
+    SettingRow("Map theme", "Auto turns black at sunset and light at sunrise") {
         Pills(listOf("Day" to "Day", "Night" to "Night", "Auto" to "Auto"), s.mapTheme) { v -> Prefs.update { it.copy(mapTheme = v) } }
     }
     SettingRow("Zoom out with speed", "See farther ahead on the highway") {
@@ -279,6 +279,9 @@ private fun DisplayTab(s: AppSettings) {
             listOf("Blue" to 0xFF3E8BFF, "Green" to 0xFF2FBF71, "Amber" to 0xFFF5A524, "Coral" to 0xFFFF7A70),
             s.accent,
         ) { v -> Prefs.update { it.copy(accent = v) } }
+    }
+    SettingRow("Dim at night", "Turns the screen down after sunset, while DriveOS is open") {
+        Toggle(s.dimAtNight, "Dim at night") { on -> Prefs.update { it.copy(dimAtNight = on) } }
     }
     SettingRow("Brightness", if (s.brightness == 0) "Follows the device" else "Only while DriveOS is open") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

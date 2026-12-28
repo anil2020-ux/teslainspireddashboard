@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.Bitmap
 import androidx.compose.runtime.mutableIntStateOf
+import com.driveos.service.DayNight
 import com.driveos.service.RoadSnap
 import com.driveos.service.NavRepo
 import com.driveos.service.Route
@@ -82,8 +83,6 @@ import kotlin.math.roundToInt
 
 private const val DAY_STYLE = "asset://map_day.json"     // made by scripts/make_map_styles.py
 private fun nightStyle(look: String) = "asset://map_" + when (look) { "Graphite" -> "graphite"; "Ocean" -> "ocean"; "Midnight" -> "midnight"; "Carbon" -> "carbon"; else -> "black" } + ".json"
-
-private fun nightNow(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 18 }
 
 fun trafficOn(s: AppSettings) = s.traffic && s.tomtomKey.isNotBlank()
 
@@ -172,7 +171,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     }
 
     // Day/night, rechecked every minute in Auto
-    val autoNight by produceState(nightNow()) { while (true) { value = nightNow(); delay(60_000) } }
+    val autoNight by produceState(DayNight.isNight(), fix != null) { while (true) { value = DayNight.isNight(); delay(60_000) } }
     val night = when (s.mapTheme) { "Day" -> false; "Night" -> true; else -> autoNight }
     val traffic = trafficOn(s)
 
