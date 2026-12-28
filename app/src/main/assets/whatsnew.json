@@ -1,5 +1,15 @@
 [
   {
+    "code": 22,
+    "name": "0.10.2",
+    "features": [
+      "Search shows places near you first and faraway ones last",
+      "One-tap Gas, Food, Coffee and Parking in search, and a button to clear search history",
+      "Odometer under your arrival time while navigating",
+      "Map credits are now a small \"i\" in the corner"
+    ]
+  },
+  {
     "code": 21,
     "name": "0.10.1",
     "features": [
