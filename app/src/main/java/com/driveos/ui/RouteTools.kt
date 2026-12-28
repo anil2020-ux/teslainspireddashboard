@@ -1,6 +1,7 @@
 package com.driveos.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -25,11 +26,17 @@ internal fun HighwaySign(step: NavStep) {
     val board = if (step.towns.isBlank()) Modifier else Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
         .background(Color(0xFF105042)).padding(horizontal = 12.dp, vertical = 8.dp)
     Column(board, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val road = roadNumber(step.shield)
         if (step.exit.isNotBlank() || step.shield.isNotBlank()) Row(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (step.exit.isNotBlank()) T("EXIT ${step.exit}", 18, Color.White, FontWeight.Bold, maxLines = 1)
-            if (step.shield.isNotBlank()) T(step.shield, 18, C.dock, FontWeight.Bold,
+            if (step.exit.isNotBlank()) T("EXIT ${step.exit}", 18, Color.White, FontWeight.Bold,
+                Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF105042)).border(2.dp, Color.White, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp), maxLines = 1)
+            if (road != null) {
+                RoadShield(road, 58.dp)
+                if (road.heading.isNotEmpty()) T(road.heading, 18, Color.White, FontWeight.Bold)
+            } else if (step.shield.isNotBlank()) T(step.shield, 18, C.dock, FontWeight.Bold,
                 Modifier.clip(RoundedCornerShape(8.dp, 8.dp, 16.dp, 16.dp)).background(Color.White)
                     .padding(horizontal = 12.dp, vertical = 4.dp), maxLines = 1)
         }

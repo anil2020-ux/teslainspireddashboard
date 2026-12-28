@@ -211,6 +211,10 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             style.addImage(RoadIncidents.WORK, incidentIcon(density.density, false))
             style.addImage(RoadIncidents.CLOSED, incidentIcon(density.density, true))
             style.addImage("stop", stopSign(density.density))
+            val badge = (27 * density.density).toInt().coerceAtLeast(27)
+            style.addImage("shield-us-interstate", shieldBitmap(ShieldKind.INTERSTATE, "", badge))
+            style.addImage("shield-us-highway", shieldBitmap(ShieldKind.US, "", badge))
+            style.addImage("shield-us-state", shieldBitmap(ShieldKind.STATE, "", badge))
             style.addImage("light", trafficLight(density.density))
             style.addImage("crossing", railCrossing(density.density))
             // Above street names, so a name never hides the blue line. City names stay on top.
@@ -236,6 +240,24 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                     PropertyFactory.circleStrokeColor(0xFFFFFFFF.toInt()), PropertyFactory.circleStrokeWidth(4f),
                 ),
             ).forEach { if (top != null) style.addLayerBelow(it, top) else style.addLayer(it) }
+            // Road number signs along highways, like the ones beside the road
+            style.addLayer(SymbolLayer("shields", "omt").apply {
+                sourceLayer = "transportation_name"
+                minZoom = 9f
+                setFilter(Expression.all(
+                    Expression.has("ref"),
+                    Expression.match(Expression.get("network"), Expression.literal(false),
+                        Expression.stop("us-interstate", true), Expression.stop("us-highway", true), Expression.stop("us-state", true)),
+                ))
+            }.withProperties(
+                PropertyFactory.symbolPlacement("line"), PropertyFactory.symbolSpacing(420f),
+                PropertyFactory.iconImage(Expression.concat(Expression.literal("shield-"), Expression.get("network"))),
+                PropertyFactory.iconRotationAlignment("viewport"), PropertyFactory.textRotationAlignment("viewport"),
+                PropertyFactory.textField(Expression.get("ref")), PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                PropertyFactory.textSize(9.5f),
+                PropertyFactory.textColor(Expression.match(Expression.get("network"), Expression.color(0xFF000000.toInt()),
+                    Expression.stop("us-interstate", Expression.color(0xFFFFFFFF.toInt())))),
+            ))
             // Close in only. Signs that would sit on top of each other show once.
             style.addLayer(SymbolLayer("signs", "signs").withProperties(
                 PropertyFactory.iconImage(Expression.get("kind")), PropertyFactory.iconPadding(6f),
