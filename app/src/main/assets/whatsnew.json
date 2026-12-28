@@ -3,7 +3,8 @@
     "code": 19,
     "name": "0.9.9",
     "features": [
-      "Black map like a Tesla, with a white route line. Panels are black too. Other map colors are still in Settings > Map & marker"
+      "Black map like a Tesla, with a white route line. Panels are black too. Other map colors are still in Settings > Map & marker",
+      "Search finds more businesses and addresses (uses your TomTom key)"
     ]
   },
   {

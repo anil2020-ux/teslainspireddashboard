@@ -62,7 +62,7 @@ data class NavState(
 )
 
 /**
- * Place search (Photon) and turn-by-turn on the DriveOS map.
+ * Place search (TomTom, or Photon without a key) and turn-by-turn on the DriveOS map.
  * With a TomTom key, routes and arrival times use live traffic. Without one, OSRM on the FOSSGIS server.
  */
 object NavRepo {
@@ -88,7 +88,34 @@ object NavRepo {
 
     // ---- Search ----
 
+    /** TomTom knows far more businesses and addresses. Photon fills in without a key, or if TomTom fails. */
     fun search(query: String): List<Place> {
+        val key = Prefs.settings.value.tomtomKey.trim()
+        if (key.isEmpty()) return photon(query)
+        val found = runCatching { tomtomSearch(query, key) }.getOrDefault(emptyList())
+        return found.ifEmpty { photon(query) }
+    }
+
+    private fun tomtomSearch(query: String, key: String): List<Place> {
+        val f = DriveState.fix.value
+        val near = if (f == null) "" else "&lat=${f.lat}&lon=${f.lon}"
+        val words = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
+        val j = JSONObject(get("https://api.tomtom.com/search/2/search/$words.json?limit=12&typeahead=true&language=en-US$near&key=$key"))
+        val list = j.getJSONArray("results")
+        return (0 until list.length()).map { i ->
+            val o = list.getJSONObject(i)
+            val a = o.optJSONObject("address")
+            val full = a?.optString("freeformAddress").orEmpty()
+            val street = listOf(a?.optString("streetNumber").orEmpty(), a?.optString("streetName").orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
+            val name = o.optJSONObject("poi")?.optString("name").orEmpty().ifBlank { street }.ifBlank { full }.ifBlank { "Place" }
+            // Don't say the street twice when it is already the name
+            val detail = if (name == street) full.removePrefix(street).trimStart(',', ' ') else if (name == full) "" else full
+            val at = o.getJSONObject("position")
+            Place(name, detail, at.getDouble("lat"), at.getDouble("lon"))
+        }.distinctBy { it.name + it.detail }
+    }
+
+    private fun photon(query: String): List<Place> {
         val f = DriveState.fix.value
         val near = if (f == null) "" else "&lat=${f.lat}&lon=${f.lon}"
         val j = JSONObject(get("https://photon.komoot.io/api/?limit=12&lang=en$near&q=" + URLEncoder.encode(query, "UTF-8")))
