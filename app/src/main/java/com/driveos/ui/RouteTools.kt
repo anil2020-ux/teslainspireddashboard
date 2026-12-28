@@ -40,7 +40,10 @@ internal fun RouteTools(n: NavState?, s: AppSettings, modifier: Modifier) {
     val school by SpeedLimitRepo.schoolZone.collectAsStateWithLifecycle()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (school && s.schoolCard) Notice("School zone", "Watch for children")
-        if (s.jamCard) n?.jam?.let { jam ->
+        val closure = n?.closureM
+        if (closure != null && s.incidentSigns) {
+            Notice("Road closed in " + NavRepo.distanceText(closure, s), n.closureNote)
+        } else if (s.jamCard) n?.jam?.let { jam ->
             val label = if (jam.routeTotal) "Total route delay" else "Delay"
             Notice("Jam in " + NavRepo.distanceText(jam.meters, s), if (jam.delaySec > 0) "$label  ·  ${jam.delay}" else jam.delay)
         }

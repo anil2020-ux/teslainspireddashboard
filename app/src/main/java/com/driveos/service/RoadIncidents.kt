@@ -100,25 +100,40 @@ internal class IncidentWarnings {
         if (n.arrived || signs.isEmpty()) return false
         sounded.removeAll { now - it.second > 15 * 60_000L }
         val at = route.meters - n.remainM
-        val start = route.along.binarySearch(at).let { if (it < 0) -it - 2 else it }.coerceAtLeast(0)
         for (sign in signs) {
             val scale = 111320 * cos(Math.toRadians(sign.lat))
             if (sounded.any { (old, _) -> old.kind == sign.kind &&
                     hypot((old.lat - sign.lat) * 110540, (old.lon - sign.lon) * scale) < 180 }) continue
-            for (i in start until route.along.lastIndex) {
-                if (route.along[i] > at + 850) break
-                val x = (route.lons[i] - sign.lon) * scale
-                val y = (route.lats[i] - sign.lat) * 110540
-                val dx = (route.lons[i+1] - route.lons[i]) * scale
-                val dy = (route.lats[i+1] - route.lats[i]) * 110540
-                val t = (-(x * dx + y * dy) / (dx * dx + dy * dy).coerceAtLeast(0.01)).coerceIn(0.0, 1.0)
-                val ahead = route.along[i] + t * (route.along[i+1] - route.along[i]) - at
-                if (ahead in 10.0..850.0 && hypot(x + dx * t, y + dy * t) <= 25) {
-                    sounded += sign to now
-                    return true
-                }
+            if (route.distanceToReport(sign, at, 850.0) != null) {
+                sounded += sign to now
+                return true
             }
         }
         return false
     }
 }
+
+/** Project onto the upcoming polyline, including long segments between sparse vertices. */
+internal fun Route.distanceToReport(
+    sign: RoadSign, at: Double, horizon: Double, tolerance: Double = 25.0, minimum: Double = 10.0,
+): Double? {
+    val route = this
+    val scale = 111320 * cos(Math.toRadians(sign.lat))
+    val start = route.along.binarySearch(at).let { if (it < 0) -it - 2 else it }.coerceAtLeast(0)
+    for (i in start until route.along.lastIndex) {
+        if (route.along[i] > at + horizon) break
+        val x = (route.lons[i] - sign.lon) * scale
+        val y = (route.lats[i] - sign.lat) * 110540
+        val dx = (route.lons[i+1] - route.lons[i]) * scale
+        val dy = (route.lats[i+1] - route.lats[i]) * 110540
+        val t = (-(x * dx + y * dy) / (dx * dx + dy * dy).coerceAtLeast(0.01)).coerceIn(0.0, 1.0)
+        val ahead = route.along[i] + t * (route.along[i+1] - route.along[i]) - at
+        if (ahead in minimum..horizon && hypot(x + dx * t, y + dy * t) <= tolerance) return ahead
+    }
+    return null
+}
+
+internal fun List<Route>.detour(closures: List<RoadSign>, allowTolls: Boolean): Route? =
+    filter { r -> (allowTolls || !r.toll) && r.jams.none { it.incident == RoadIncidents.CLOSED } }
+        .filter { r -> closures.none { r.distanceToReport(it, 0.0, r.meters, minimum = 0.0) != null } }
+        .minByOrNull { it.seconds }

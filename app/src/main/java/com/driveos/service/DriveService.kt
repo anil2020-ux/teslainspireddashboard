@@ -171,8 +171,9 @@ class DriveService : Service(), LocationListener {
         NavRepo.onFix(fix)
         SpeedLimitRepo.onFix(fix, scope)
         val settings = Prefs.settings.value
-        if (settings.incidentSigns || settings.incidentSound) {
+        if (settings.incidentSigns || settings.incidentSound || settings.closureDetours) {
             RoadIncidents.update(fix, settings.tomtomKey.trim(), scope)
+            NavRepo.checkClosures(fix, RoadIncidents.signs.value, settings.closureDetours)
             if (settings.incidentSound && !DriveState.alertsMuted.value && settings.warnVolume > 0 &&
                 incidentWarnings.check(NavRepo.nav.value, RoadIncidents.signs.value, SystemClock.elapsedRealtime())) {
                 alerts.incident(settings.warnVolume)

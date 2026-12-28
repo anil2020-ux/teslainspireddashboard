@@ -23,6 +23,7 @@ data class AppSettings(
     val jamCard: Boolean = true,
     val incidentSigns: Boolean = true,
     val incidentSound: Boolean = true,
+    val closureDetours: Boolean = true,
     val jamVoice: Boolean = true,
     val schoolCard: Boolean = true,
     val schoolChime: Boolean = true,
@@ -142,6 +143,7 @@ object Prefs {
             jamCard = me.getBoolean("jamCard", d.jamCard),
             incidentSigns = me.getBoolean("incidentSigns", d.incidentSigns),
             incidentSound = me.getBoolean("incidentSound", d.incidentSound),
+            closureDetours = me.getBoolean("closureDetours", d.closureDetours),
             jamVoice = me.getBoolean("jamVoice", d.jamVoice),
             schoolCard = me.getBoolean("schoolCard", d.schoolCard),
             schoolChime = me.getBoolean("schoolChime", d.schoolChime),
@@ -197,6 +199,7 @@ object Prefs {
             .putBoolean("jamCard", s.jamCard)
             .putBoolean("incidentSigns", s.incidentSigns)
             .putBoolean("incidentSound", s.incidentSound)
+            .putBoolean("closureDetours", s.closureDetours)
             .putBoolean("jamVoice", s.jamVoice)
             .putBoolean("schoolCard", s.schoolCard)
             .putBoolean("schoolChime", s.schoolChime)

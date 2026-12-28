@@ -156,6 +156,9 @@ private fun AlertsTab(s: AppSettings) {
     SettingRow("Roadwork and closure sound", "One ding for a nearby report ahead on your route. Uses warning volume and map mute.") {
         Toggle(s.incidentSound, "Roadwork and closure sound") { on -> Prefs.update { it.copy(incidentSound = on) } }
     }
+    SettingRow("Automatic closure detours", "Switch to an available route around a reported closure, even if it takes longer") {
+        Toggle(s.closureDetours, "Automatic closure detours") { on -> Prefs.update { it.copy(closureDetours = on) } }
+    }
     SettingRow("Traffic jam card", "Distance and delay ahead") {
         Toggle(s.jamCard, "Traffic jam card") { on -> Prefs.update { it.copy(jamCard = on) } }
     }

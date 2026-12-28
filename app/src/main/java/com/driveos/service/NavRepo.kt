@@ -4,6 +4,7 @@ import com.driveos.data.AppSettings
 import com.driveos.data.DriveState
 import com.driveos.data.Fix
 import com.driveos.data.Prefs
+import com.driveos.data.RoadSign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -77,6 +78,8 @@ data class NavState(
     val continuation: Continuation? = null,
     val jam: JamAhead? = null,
     val parking: Boolean = false,
+    val closureM: Double? = null,
+    val closureNote: String = "",
 )
 
 /**
@@ -90,6 +93,7 @@ object NavRepo {
     /** Counts changes of route made by the driver, so an answer for an old one is thrown away. */
     private var generation = 0
     private var checking = false
+    private var retryClosureAt = 0L
     private var keptUntil = 0L
 
     /** Set by DriveService, speaks a direction. */
@@ -261,7 +265,7 @@ object NavRepo {
         refresh: Boolean = false,
     ) {
         generation++
-        if (!refresh) eta = DriveEta()
+        if (!refresh) { eta = DriveEta(); retryClosureAt = 0L }
         segment = 0; offCount = 0
         val fix = DriveState.fix.value
         val initial = if (fix == null) r.seconds else eta.estimate(r.timing, 0.0, fix.time, fix.speedMps, fix.accuracy)
@@ -288,6 +292,53 @@ object NavRepo {
             }.onFailure {
                 nav.value = nav.value?.copy(error = "Can't get a new route. Trying again.")
             }
+        }
+    }
+
+    /** A known blockage takes priority over the normal three-minute savings threshold. */
+    fun checkClosures(fix: Fix, signs: List<RoadSign>, automatic: Boolean) {
+        val n = nav.value ?: return
+        val route = n.route ?: return
+        if (n.arrived || fix.accuracy > 35f) return
+        val closures = signs.filter { it.kind == RoadIncidents.CLOSED }
+        val at = route.meters - n.remainM
+        val distance = closures.mapNotNull { route.distanceToReport(it, at, 1500.0, tolerance = 12.0) }.minOrNull()
+        if (distance == null) {
+            if (n.closureM != null) nav.value = n.copy(closureM = null, closureNote = "")
+            return
+        }
+        val now = System.currentTimeMillis()
+        val request = automatic && !routing && !checking && now >= retryClosureAt && preview.value == null
+        val note = when {
+            !automatic -> "Follow posted detours"
+            request || routing -> "Checking alternatives"
+            else -> n.closureNote.ifEmpty { "Checking alternatives" }
+        }
+        nav.value = n.copy(closureM = distance, closureNote = note)
+        faster.value = null
+        if (!request) return
+        routing = true
+        retryClosureAt = now + 60_000
+        lastRouteAt = now
+        val asked = generation
+        scope.launch {
+            val alternative = runCatching {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    options(fix, n.dest, n.allowTolls).detour(closures, n.allowTolls)
+                }
+            }.getOrNull()
+            routing = false
+            val current = nav.value ?: return@launch
+            if (generation != asked || current.closureM == null || preview.value != null ||
+                !Prefs.settings.value.closureDetours) return@launch
+            if (alternative == null) {
+                nav.value = current.copy(closureNote = "No bypass found · Follow signs")
+                return@launch
+            }
+            spoken.clear()
+            use(n.dest, alternative, n.allowTolls)
+            if (Prefs.settings.value.incidentSound && !DriveState.alertsMuted.value)
+                say("Road closure ahead. Taking a detour")
         }
     }
 
@@ -334,7 +385,7 @@ object NavRepo {
         if (offCount >= 2 && now - lastRouteAt >= 3_000) { reroute(); return }
         if (off > 50) return
         // Look at traffic every minute, but not right before a turn
-        if (r.live && now - lastRouteAt > 60_000 && n.toNextM > 400) checkTraffic()
+        if (n.closureM == null && r.live && now - lastRouteAt > 60_000 && n.toNextM > 400) checkTraffic()
         val tollIn = r.tolls.firstOrNull { it.endInclusive > at }?.let { it.start - at }
         if (tollIn != null && tollIn in 50.0..800.0 && spoken.add("toll" + key(r, at + tollIn))) say("Toll road ahead")
 
@@ -354,7 +405,7 @@ object NavRepo {
     }
 
     private fun jamAhead(r: Route, at: Double): JamAhead? {
-        val section = r.jams.filter { it.from > at && it.from - at <= 3200 }.minByOrNull { it.from } ?: return null
+        val section = r.jams.filter { it.incident == null && it.from > at && it.from - at <= 3200 }.minByOrNull { it.from } ?: return null
         val total = section.delaySec <= 0 && r.jams.size > 1
         val alert = JamAhead(section.from - at, section.delaySec.takeIf { it > 0 } ?: r.delaySec, total)
         val (lat, lon) = point(r, section.from)
