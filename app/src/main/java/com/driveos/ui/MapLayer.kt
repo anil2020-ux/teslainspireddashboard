@@ -1,5 +1,11 @@
 package com.driveos.ui
 
+import kotlin.math.sin
+import kotlin.math.cos
+import android.graphics.Typeface
+import android.graphics.RectF
+import android.graphics.Paint
+import android.graphics.Bitmap
 import androidx.compose.runtime.mutableIntStateOf
 import com.driveos.service.NavRepo
 import com.driveos.service.Route
@@ -184,6 +190,10 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             style.addSource(GeoJsonSource("route"))
             style.addSource(GeoJsonSource("dest"))
             style.addSource(GeoJsonSource("turn"))
+            style.addSource(GeoJsonSource("signs"))
+            style.addImage("stop", stopSign(density.density))
+            style.addImage("light", trafficLight(density.density))
+            style.addImage("crossing", railCrossing(density.density))
             // Above street names, so a name never hides the blue line. City names stay on top.
             val top = style.layers.firstOrNull { it.id == "water-name" }?.id
             listOf(
@@ -202,8 +212,21 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                     PropertyFactory.circleStrokeColor(0xFFFFFFFF.toInt()), PropertyFactory.circleStrokeWidth(4f),
                 ),
             ).forEach { if (top != null) style.addLayerBelow(it, top) else style.addLayer(it) }
+            // Close in only. Signs that would sit on top of each other show once.
+            style.addLayer(SymbolLayer("signs", "signs").withProperties(
+                PropertyFactory.iconImage(Expression.get("kind")), PropertyFactory.iconPadding(6f),
+                PropertyFactory.iconPitchAlignment("viewport"),
+            ).apply { minZoom = 15f })
             styled++
         }
+    }
+
+    val signs by DriveState.roadSigns.collectAsStateWithLifecycle()
+    LaunchedEffect(map, styled, signs) {
+        val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("signs") ?: return@LaunchedEffect
+        src.setGeoJson(FeatureCollection.fromFeatures(signs.map { sign ->
+            Feature.fromGeometry(Point.fromLngLat(sign.lon, sign.lat)).apply { addStringProperty("kind", sign.kind) }
+        }))
     }
 
     // Blue route line and destination dot
@@ -428,3 +451,55 @@ private fun ahead(r: Route, from: Double): List<Point> {
     for (i in next until r.lats.size) out += Point.fromLngLat(r.lons[i], r.lats[i])
     return if (out.size < 2) emptyList() else out
 }
+
+/** A small red octagon with STOP on it. */
+private fun stopSign(density: Float): Bitmap {
+    val px = (24 * density).toInt().coerceAtLeast(24)
+    val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    fun octagon(r: Float) = android.graphics.Path().apply {
+        for (i in 0 until 8) {
+            val a = Math.toRadians(22.5 + i * 45)
+            val x = px / 2f + r * cos(a).toFloat(); val y = px / 2f + r * sin(a).toFloat()
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = 0xFFFFFFFF.toInt(); c.drawPath(octagon(px * 0.5f), paint)
+    paint.color = 0xFFD32F2F.toInt(); c.drawPath(octagon(px * 0.43f), paint)
+    paint.color = 0xFFFFFFFF.toInt(); paint.textSize = px * 0.29f; paint.textAlign = Paint.Align.CENTER; paint.typeface = Typeface.DEFAULT_BOLD
+    c.drawText("STOP", px / 2f, px / 2f - (paint.ascent() + paint.descent()) / 2, paint)
+    return bmp
+}
+
+/** A traffic light: red, amber and green on a dark body. */
+private fun trafficLight(density: Float): Bitmap {
+    val w = (13 * density).toInt().coerceAtLeast(13); val h = w * 2 + w / 3
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val line = w * 0.08f
+    paint.color = 0xFFC9CED6.toInt(); c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), w * 0.35f, w * 0.35f, paint)
+    paint.color = 0xFF15171A.toInt(); c.drawRoundRect(RectF(line, line, w - line, h - line), w * 0.3f, w * 0.3f, paint)
+    listOf(0xFFFF5247.toInt(), 0xFFFFB020.toInt(), 0xFF37D67A.toInt()).forEachIndexed { i, color ->
+        paint.color = color
+        c.drawCircle(w / 2f, h * (0.2f + 0.3f * i), w * 0.24f, paint)
+    }
+    return bmp
+}
+
+/** A yellow round sign with a black cross: the road goes over train tracks here. */
+private fun railCrossing(density: Float): Bitmap {
+    val px = (24 * density).toInt().coerceAtLeast(24)
+    val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = 0xFF15171A.toInt(); c.drawCircle(px / 2f, px / 2f, px * 0.5f, paint)
+    paint.color = 0xFFFFCC33.toInt(); c.drawCircle(px / 2f, px / 2f, px * 0.44f, paint)
+    paint.color = 0xFF15171A.toInt(); paint.strokeWidth = px * 0.11f
+    c.drawLine(px * 0.24f, px * 0.24f, px * 0.76f, px * 0.76f, paint)
+    c.drawLine(px * 0.76f, px * 0.24f, px * 0.24f, px * 0.76f, paint)
+    return bmp
+}
+

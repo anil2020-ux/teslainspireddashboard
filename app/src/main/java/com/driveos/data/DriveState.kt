@@ -4,6 +4,8 @@ import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** One GPS reading. */
+data class RoadSign(val lat: Double, val lon: Double, val kind: String)
+
 data class Fix(
     val lat: Double,
     val lon: Double,
@@ -23,6 +25,8 @@ object DriveState {
     val gpsEnabled = MutableStateFlow(true)
 
     val gpsDelayMs = MutableStateFlow(0L)
+    /** Stop signs and traffic lights around the car. */
+    val roadSigns = MutableStateFlow<List<RoadSign>>(emptyList())
     val speedLimitMph = MutableStateFlow<Int?>(null)
     val roadName = MutableStateFlow<String?>(null)
     val wayId = MutableStateFlow<Long?>(null)

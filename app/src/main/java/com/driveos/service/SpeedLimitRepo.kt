@@ -3,6 +3,7 @@ package com.driveos.service
 import com.driveos.data.DriveState
 import com.driveos.data.Fix
 import com.driveos.data.Prefs
+import com.driveos.data.RoadSign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -99,8 +100,9 @@ object SpeedLimitRepo {
 
     private fun download(lat: Double, lon: Double): List<Way> {
         val q = "[out:json][timeout:20];" +
-            "way(around:$RADIUS_M,$lat,$lon)[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"];" +
-            "out geom;"
+            "way(around:$RADIUS_M,$lat,$lon)[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"]->.r;" +
+            // The roads, then the stop signs and lights that sit on them
+            ".r out geom;(node(w.r)[\"highway\"~\"^(stop|traffic_signals)$\"];node(w.r)[\"railway\"=\"level_crossing\"];);out body;"
         val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -115,8 +117,15 @@ object SpeedLimitRepo {
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val els = JSONObject(body).getJSONArray("elements")
             val out = ArrayList<Way>(els.length())
+            val signs = ArrayList<RoadSign>()
             for (i in 0 until els.length()) {
                 val e = els.getJSONObject(i)
+                if (e.optString("type") == "node") {
+                    val tags = e.optJSONObject("tags")
+                    val kind = when { tags?.optString("railway") == "level_crossing" -> "crossing"; tags?.optString("highway") == "stop" -> "stop"; else -> "light" }
+                    signs += RoadSign(e.getDouble("lat"), e.getDouble("lon"), kind)
+                    continue
+                }
                 if (e.optString("type") != "way") continue
                 val geom = e.optJSONArray("geometry") ?: continue
                 val tags = e.optJSONObject("tags")
@@ -133,6 +142,7 @@ object SpeedLimitRepo {
                     pts = pts,
                 )
             }
+            DriveState.roadSigns.value = signs
             return out
         } finally {
             conn.disconnect()

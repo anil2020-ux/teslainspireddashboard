@@ -1,5 +1,13 @@
 [
   {
+    "code": 17,
+    "name": "0.9.7",
+    "features": [
+      "Stop signs, traffic lights and railway crossings on the map when zoomed in, where the free map has them",
+      "Railway tracks are easier to see"
+    ]
+  },
+  {
     "code": 16,
     "name": "0.9.6",
     "features": [
