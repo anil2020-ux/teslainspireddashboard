@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.Bitmap
 import androidx.compose.runtime.mutableIntStateOf
+import com.driveos.service.RoadSnap
 import com.driveos.service.NavRepo
 import com.driveos.service.Route
 import com.driveos.service.CarFeaturesRepo
@@ -129,11 +130,14 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         }
     }
 
+    // Where the car is drawn: pulled onto the road it is driving
+    val spot = remember { arrayOfNulls<RoadSnap.Spot>(1) }
+
     fun updateMarker(m: MapLibreMap) {
         val f = DriveState.fix.value ?: return
         val cam = m.cameraPosition
         val following = MapUi.follow.value
-        val at = (if (following) cam.target else null) ?: LatLng(f.lat, f.lon)
+        val at = (if (following) cam.target else null) ?: spot[0]?.let { LatLng(it.lat, it.lon) } ?: LatLng(f.lat, f.lon)
         val p = m.projection.toScreenLocation(at)
         MapUi.markerPx.value = Offset(p.x, p.y)
         MapUi.markerRotation.value =
@@ -288,7 +292,10 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     LaunchedEffect(map, fix, route, follow, navigating, s.headingUp, s.zoomWithSpeed, s.mapZoom, s.carX, s.carY, choosing != null) {
         val m = map ?: return@LaunchedEffect
         val f = fix ?: return@LaunchedEffect
-        if (f.hasBearing && f.speedMps > 1f) lastBearing[0] = f.bearing
+        val line = nav?.route?.takeIf { choosing == null }?.let { it.lats to it.lons }
+        val at = RoadSnap.snap(f, line)
+        spot[0] = at
+        if (f.hasBearing && f.speedMps > 1f) lastBearing[0] = at.bearing ?: f.bearing
         else if (f.speedMps < 1f && route != null && nav?.stepIndex == 0) {
             // Parked at the start of a route: face the way it leaves, since GPS can't tell which way the car points
             val i = route.along.indexOfFirst { it > 25 }.coerceAtLeast(1)
@@ -307,7 +314,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         val dy = s.carY / 100.0 * mapView.height * 0.3
         val pad = doubleArrayOf(maxOf(0.0, 2 * dx), maxOf(0.0, 2 * dy), maxOf(0.0, -2 * dx), maxOf(0.0, -2 * dy))
         val pos = CameraPosition.Builder()
-            .target(LatLng(f.lat, f.lon))
+            .target(LatLng(at.lat, at.lon))
             .zoom(zoom)
             .bearing(if (headingUp) lastBearing[0].toDouble() else 0.0)
             .tilt(if (navigating) 55.0 else if (headingUp) 45.0 else 0.0)

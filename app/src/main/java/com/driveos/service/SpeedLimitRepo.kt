@@ -44,6 +44,17 @@ object SpeedLimitRepo {
     @Volatile private var asking = false
     private var askedAt = 0L
 
+    /** Every stretch of the loaded roads: id, both ends, and whether it is one way. */
+    fun forEachSegment(use: (Long, Double, Double, Double, Double, Boolean) -> Unit) {
+        for (w in ways) {
+            var i = 0
+            while (i + 3 < w.pts.size) {
+                use(w.id, w.pts[i], w.pts[i + 1], w.pts[i + 2], w.pts[i + 3], w.oneway)
+                i += 2
+            }
+        }
+    }
+
     fun onFix(f: Fix, scope: CoroutineScope) {
         val now = System.currentTimeMillis()
         if (!fetching && needsFetch(f, now)) {
