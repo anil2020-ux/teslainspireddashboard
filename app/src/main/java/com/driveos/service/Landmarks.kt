@@ -79,7 +79,7 @@ object Landmarks {
             } - far / 4
             if (worth <= bestScore) continue
             val name = if (light) "traffic light" else t.optString("brand").ifBlank { t.optString("name") }
-            if (name.isBlank()) continue
+            if (name.isBlank() || name.length > 26) continue
             val off = abs((bearing(lat, lon, la, lo) - out + 540) % 360 - 180)
             val cue = when {
                 light -> "At the traffic light"

@@ -288,9 +288,16 @@ private fun DisplayTab(s: AppSettings) {
         Toggle(s.statusIcons, "Status icons") { on -> Prefs.update { it.copy(statusIcons = on) } }
     }
     SettingRow("Screen follows car power", "On when the charger turns on, off when it stops. Allow the Android prompt, and set screen lock to None.") {
-        Toggle(s.screenWithPower, "Screen follows car power") { on ->
-            Prefs.update { it.copy(screenWithPower = on) }
-            if (on) PowerScreen.askToAllow(context)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Checked again each second, so the button goes once Android says yes
+            val missing by produceState(false) {
+                while (true) { value = !PowerScreen.canSleep(context) || !PowerScreen.canOpen(context); delay(1000) }
+            }
+            if (s.screenWithPower && missing) Btn("Finish setup", height = 44.dp) { PowerScreen.askToAllow(context) }
+            Toggle(s.screenWithPower, "Screen follows car power") { on ->
+                Prefs.update { it.copy(screenWithPower = on) }
+                if (on) PowerScreen.askToAllow(context)
+            }
         }
     }
     SettingRow("Open on startup", "Pick DriveOS as the Home app") {

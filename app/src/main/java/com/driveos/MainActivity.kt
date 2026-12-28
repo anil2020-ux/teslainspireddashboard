@@ -4,6 +4,8 @@ import com.driveos.service.Updater
 import com.driveos.data.Drivers
 import com.driveos.service.PhoneRepo
 import android.Manifest
+import android.app.KeyguardManager
+import com.driveos.service.PowerScreen
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         takeDial(intent)
+        takeWake(intent)
 
         val missing = wantedPermissions().filter { !granted(it) }
         if (savedInstanceState == null && missing.isNotEmpty()) askPermissions.launch(missing.toTypedArray())
@@ -74,6 +77,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         takeDial(intent)
+        takeWake(intent)
+    }
+
+    /** The charger came on: show over a swipe lock too, and clear it. */
+    private fun takeWake(i: Intent?) {
+        if (i?.getBooleanExtra(PowerScreen.FROM_POWER, false) != true || Build.VERSION.SDK_INT < 27) return
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        getSystemService(KeyguardManager::class.java)?.requestDismissKeyguard(this, null)
     }
 
     private fun takeDial(i: Intent?) {

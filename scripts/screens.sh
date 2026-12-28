@@ -76,6 +76,7 @@ kill $SERVER
 # Screen follows car power (only does something where that setting is on). Last, as a device admin can't be uninstalled.
 for i in $(seq 1 8); do adb emu geo fix -97.7431 30.2672 150 9 0 >/dev/null; sleep 1; done
 adb shell am start -W -n com.driveos/.MainActivity >/dev/null; sleep 6
+dt 730 40; tapText "Display"; shot display; tapText "Finish setup"; sleep 2; shot admin-prompt; adb shell input keyevent 4; sleep 2
 adb shell dpm set-active-admin com.driveos/.service.PowerAdmin > shots/power.txt 2>&1
 awake() { echo "$1: $(adb shell dumpsys power | grep -m1 mWakefulness= | tr -d ' \r')" >> shots/power.txt; }
 adb shell dumpsys battery unplug; sleep 4; awake unplugged
