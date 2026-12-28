@@ -25,6 +25,9 @@ import kotlin.math.sqrt
 object SpeedLimitRepo {
     private class Way(val id: Long, val name: String?, val mph: Int?, val oneway: Boolean, val pts: DoubleArray)
 
+    @Volatile private var schoolRoads: Set<Long> = emptySet()
+    val schoolZone = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     private const val ENDPOINT = "https://overpass-api.de/api/interpreter"
     private const val RADIUS_M = 1200
     private const val REFETCH_M = 700.0
@@ -73,6 +76,7 @@ object SpeedLimitRepo {
             }
         }
         match(f)
+        schoolZone.value = DriveState.wayId.value in schoolRoads
         if (DriveState.speedLimitMph.value == null) askTomTom(f, scope, now)
     }
 
@@ -129,6 +133,7 @@ object SpeedLimitRepo {
             val els = JSONObject(body).getJSONArray("elements")
             val out = ArrayList<Way>(els.length())
             val signs = ArrayList<RoadSign>()
+            val schools = mutableSetOf<Long>()
             for (i in 0 until els.length()) {
                 val e = els.getJSONObject(i)
                 if (e.optString("type") == "node") {
@@ -140,6 +145,13 @@ object SpeedLimitRepo {
                 if (e.optString("type") != "way") continue
                 val geom = e.optJSONArray("geometry") ?: continue
                 val tags = e.optJSONObject("tags")
+                // Read zone metadata from the existing way download, independent of road matching.
+                if (tags != null && (tags.optString("school_zone") in setOf("yes", "designated") ||
+                    tags.has("maxspeed:school") && tags.optString("maxspeed:school") != "no" ||
+                    listOf("zone:traffic", "zone:maxspeed", "maxspeed:type", "maxspeed:conditional", "source:maxspeed")
+                        .any { tags.optString(it).contains("school", ignoreCase = true) })) {
+                    schools += e.getLong("id")
+                }
                 val pts = DoubleArray(geom.length() * 2)
                 for (j in 0 until geom.length()) {
                     val p = geom.getJSONObject(j)
@@ -153,6 +165,7 @@ object SpeedLimitRepo {
                     pts = pts,
                 )
             }
+            schoolRoads = schools
             DriveState.roadSigns.value = signs
             return out
         } finally {

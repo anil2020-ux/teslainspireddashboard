@@ -27,10 +27,11 @@ enum class Turn { STRAIGHT, LEFT, RIGHT, SLIGHT_LEFT, SLIGHT_RIGHT, UTURN, ROUND
 /** One lane before a turn: the ways it can go, and [follow], the one to take if this lane is yours. */
 data class Lane(val arrows: List<Turn>, val follow: Turn?)
 
-data class NavStep(val text: String, val turn: Turn, val at: Double, val lanes: List<Lane> = emptyList())
+data class NavStep(val text: String, val turn: Turn, val at: Double, val lanes: List<Lane> = emptyList(),
+    val exit: String = "", val shield: String = "", val towns: String = "")
 
 /** A slow stretch of a route, in meters from its start. [heavy] is shown red, otherwise yellow. */
-data class Jam(val from: Double, val to: Double, val heavy: Boolean)
+data class Jam(val from: Double, val to: Double, val heavy: Boolean, val delaySec: Int = 0)
 
 /** [lats]/[lons] is the line on the map, [along] the meters from the start at each point. */
 /** [tolls] are the stretches that cost money, in meters from the start. */
@@ -52,6 +53,15 @@ data class Preview(val dest: Place, val options: List<Route> = emptyList(), val 
 /** A quicker way found while driving. Nothing changes until the driver says so. */
 data class Faster(val route: Route, val savesSec: Double)
 
+data class Continuation(val destination: Place, val route: Route)
+data class JamAhead(val meters: Double, val delaySec: Int, val routeTotal: Boolean) {
+    val delay: String get() = when {
+        delaySec <= 0 -> "Delay unknown"
+        delaySec < 60 -> "$delaySec seconds"
+        else -> "${(delaySec / 60.0).roundToInt()} min"
+    }
+}
+
 data class NavState(
     val dest: Place,
     val route: Route? = null,
@@ -62,6 +72,9 @@ data class NavState(
     val arrived: Boolean = false,
     val error: String? = null,
     val allowTolls: Boolean = false,
+    val continuation: Continuation? = null,
+    val jam: JamAhead? = null,
+    val parking: Boolean = false,
 )
 
 /**
@@ -87,6 +100,7 @@ object NavRepo {
     private var offCount = 0
     private var routing = false
     private var lastRouteAt = 0L
+    private val warnedJams = mutableListOf<Pair<Double, Double>>()
     private val spoken = HashSet<String>()
 
     // ---- Search ----
@@ -180,9 +194,48 @@ object NavRepo {
         preview.value = null
         keptUntil = 0L
         lastRouteAt = System.currentTimeMillis()
-        use(p.dest, r, Prefs.settings.value.useTolls || r.toll)
+        warnedJams.clear()
+        faster.value = null
+        use(p.dest, r, Prefs.settings.value.useTolls || r.toll, null, false)
         spoken.clear()
         say("Starting route to ${p.dest.name}" + if (r.toll) ". This route has a toll road" else "")
+    }
+
+    // Prepare both legs before replacing guidance. A failed request leaves the current drive intact.
+    suspend fun addStop(expected: NavState, place: Place, parking: Boolean): Boolean {
+        val f = DriveState.fix.value ?: return false
+        val asked = generation
+        if (expected.route !== nav.value?.route || expected.continuation != null) return false
+        val legs = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            runCatching {
+                val first = options(f, place, expected.allowTolls).first()
+                val atStop = f.copy(lat = place.lat, lon = place.lon, speedMps = 0f, hasBearing = false)
+                val next = if (parking) null else Continuation(expected.dest, options(atStop, expected.dest, expected.allowTolls).first())
+                first to next
+            }.getOrNull()
+        } ?: return false
+        if (generation != asked || nav.value?.arrived != false || preview.value != null) return false
+        faster.value = null
+        spoken.clear()
+        lastRouteAt = System.currentTimeMillis()
+        use(place, legs.first, expected.allowTolls, legs.second, parking)
+        say(if (parking) "Routing to ${place.name}" else "Stopping at ${place.name}, then continuing to ${expected.dest.name}")
+        return true
+    }
+
+    fun skipStop() {
+        continueDrive()
+        reroute()
+    }
+
+    private fun continueDrive() {
+        val n = nav.value ?: return
+        val next = n.continuation ?: return
+        faster.value = null
+        spoken.clear()
+        lastRouteAt = System.currentTimeMillis()
+        use(next.destination, next.route, n.allowTolls, null, false)
+        say("Continuing to ${next.destination.name}")
     }
 
     fun stop() { generation++; nav.value = null; faster.value = null }
@@ -198,10 +251,14 @@ object NavRepo {
 
     fun keepRoute() { faster.value = null; keptUntil = System.currentTimeMillis() + 5 * 60_000 }
 
-    private fun use(dest: Place, r: Route, allowTolls: Boolean) {
+    private fun use(
+        dest: Place, r: Route, allowTolls: Boolean,
+        next: Continuation? = nav.value?.continuation,
+        parking: Boolean = nav.value?.parking == true,
+    ) {
         generation++
         segment = 0; offCount = 0
-        nav.value = NavState(dest, r, 0, r.steps.firstOrNull()?.at ?: 0.0, r.meters, r.seconds, allowTolls = allowTolls)
+        nav.value = NavState(dest, r, 0, r.steps.firstOrNull()?.at ?: 0.0, r.meters, r.seconds, allowTolls = allowTolls, continuation = next, parking = parking)
     }
 
     /** The driver has left the line: find a new way from here. */
@@ -278,11 +335,33 @@ object NavRepo {
         val i = r.steps.indexOfFirst { it.at > at + 6 }.let { if (it < 0) r.steps.lastIndex else it }
         val toNext = (r.steps[i].at - at).coerceAtLeast(0.0)
         val arrived = remain < 30
-        nav.value = n.copy(stepIndex = i, toNextM = toNext, remainM = remain, remainSec = if (r.meters > 0) r.seconds * remain / r.meters else 0.0, arrived = arrived, error = null)
+        if (arrived && n.continuation != null) { continueDrive(); return }
+        val jam = if (arrived) null else jamAhead(r, at)
+        nav.value = n.copy(stepIndex = i, toNextM = toNext, remainM = remain, remainSec = if (r.meters > 0) r.seconds * remain / r.meters else 0.0, arrived = arrived, error = null, jam = jam)
         if (arrived) {
             say("You have arrived at ${n.dest.name}")
-            scope.launch { delay(12_000); if (nav.value?.arrived == true) nav.value = null }
+            val finished = ++generation
+            faster.value = null
+            scope.launch { delay(12_000); if (generation == finished) stop() }
         } else announce(r, r.steps[i], toNext, f.speedMps)
+    }
+
+    private fun jamAhead(r: Route, at: Double): JamAhead? {
+        val section = r.jams.filter { it.from > at && it.from - at <= 3200 }.minByOrNull { it.from } ?: return null
+        val total = section.delaySec <= 0 && r.jams.size > 1
+        val alert = JamAhead(section.from - at, section.delaySec.takeIf { it > 0 } ?: r.delaySec, total)
+        val (lat, lon) = point(r, section.from)
+        // Traffic refreshes shift section boundaries. Suppress nearby repeats throughout this drive.
+        if (Prefs.settings.value.voiceNav && warnedJams.none { (a, b) ->
+                kotlin.math.hypot((lat - a) * 110540, (lon - b) * 111320 * cos(Math.toRadians(lat))) < 250
+            }) {
+            warnedJams += lat to lon
+            val distance = if (alert.meters < 30) "just ahead" else "in ${spokenDistance(alert.meters)}"
+            val delay = if (alert.delaySec <= 0) alert.delay else
+                (if (total) "Total route delay " else "Delay ") + alert.delay.replace(" min", " minutes")
+            say("Traffic jam $distance. $delay")
+        }
+        return alert
     }
 
     private fun announce(r: Route, s: NavStep, toNext: Double, mps: Float) {
@@ -438,7 +517,10 @@ object NavRepo {
                     else -> Turn.STRAIGHT
                 }
                 val text = if (turn == Turn.ARRIVE) "Arrive at ${d.name}" else i.optString("message").ifBlank { "Continue" }
-                NavStep(text, turn, i.optDouble("routeOffsetInMeters", 0.0) * scale)
+                NavStep(text, turn, i.optDouble("routeOffsetInMeters", 0.0) * scale,
+                    exit = i.optString("exitNumber"),
+                    shield = i.optJSONArray("roadNumbers")?.optString(0).orEmpty().ifBlank { i.optString("roadNumber") },
+                    towns = i.optString("signpostText").ifBlank { i.optString("signpost") })
             }.ifEmpty { listOf(NavStep("Arrive at ${d.name}", Turn.ARRIVE, along.last())) }
         val sections = o.optJSONArray("sections") ?: JSONArray()
         val tolls = (0 until sections.length()).map { sections.getJSONObject(it) }
@@ -451,7 +533,7 @@ object NavRepo {
                 // Major delays, closures and near standstills are red; lighter slowdowns are yellow
                 val heavy = it.optInt("magnitudeOfDelay") >= 3 || it.optString("simpleCategory") == "ROAD_CLOSURE" ||
                     it.optInt("effectiveSpeedInKmh", 100) < 20
-                Jam(along[it.optInt("startPointIndex").coerceIn(0, along.lastIndex)], along[it.optInt("endPointIndex").coerceIn(0, along.lastIndex)], heavy)
+                Jam(along[it.optInt("startPointIndex").coerceIn(0, along.lastIndex)], along[it.optInt("endPointIndex").coerceIn(0, along.lastIndex)], heavy, it.optInt("delayInSeconds", 0))
             }
         val withLanes = steps.toMutableList()
         (0 until sections.length()).map { sections.getJSONObject(it) }.filter { it.optString("sectionType") == "LANES" }.forEach { sec ->
@@ -546,7 +628,10 @@ object NavRepo {
             for (i in 0 until a.length()) {
                 val s = a.getJSONObject(i)
                 val m = s.getJSONObject("maneuver")
-                if (m.getString("type") != "depart") steps += step(s, m, at * scale, d).let { st -> st.copy(lanes = osrmLanes(s, st.turn)) }
+                if (m.getString("type") != "depart") steps += step(s, m, at * scale, d).let { st -> st.copy(
+                    lanes = osrmLanes(s, st.turn), exit = s.optString("exits").substringBefore(';'),
+                    shield = s.optString("ref").substringBefore(';'), towns = s.optString("destinations").replace(";", " · ")
+                ) }
                 val cross = s.optJSONArray("intersections")
                 if (cross != null && (0 until cross.length()).any { c -> cross.getJSONObject(c).optJSONArray("classes")?.let { cl -> (0 until cl.length()).any { cl.getString(it) == "toll" } } == true }) {
                     tolls += at * scale..(at + s.getDouble("distance")) * scale
@@ -600,7 +685,7 @@ object NavRepo {
         }
     }
 
-    private fun get(url: String, timeoutMs: Int = 15_000): String {
+    internal fun get(url: String, timeoutMs: Int = 15_000): String {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = minOf(12_000, timeoutMs); readTimeout = timeoutMs
             setRequestProperty("User-Agent", "DriveOS/0.2 (personal car head unit)")

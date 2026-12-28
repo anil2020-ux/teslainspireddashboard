@@ -91,6 +91,18 @@ class SpeedAlertManager(context: Context) {
     }
 
     /** Settings > Speed alerts > Play */
+    private var lastSchool = -1L
+
+    fun schoolZone(inside: Boolean, muted: Boolean, volume: Int) {
+        if (!inside) return
+        val now = SystemClock.elapsedRealtime()
+        if (!muted && volume > 0 && (lastSchool < 0 || now - lastSchool > 90_000)) {
+            val v = volume / 250f
+            sounds.play(chime, v, v, 1, 0, 1f)
+        }
+        lastSchool = now
+    }
+
     fun test(s: AppSettings) = play(45, s)
 
     /** Turn-by-turn voice. */
