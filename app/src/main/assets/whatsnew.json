@@ -1,5 +1,12 @@
 [
   {
+    "code": 21,
+    "name": "0.10.1",
+    "features": [
+      "Smart zoom: wide on fast roads so you see what's around, close in before turns and exits"
+    ]
+  },
+  {
     "code": 20,
     "name": "0.10.0",
     "features": [

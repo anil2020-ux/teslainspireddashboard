@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.mutableIntStateOf
 import com.driveos.service.DayNight
 import com.driveos.service.RoadSnap
+import com.driveos.service.SmartZoom
 import com.driveos.service.NavRepo
 import com.driveos.service.Route
 import com.driveos.service.CarFeaturesRepo
@@ -325,8 +326,10 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         if (!follow || choosing != null) { updateMarker(m); return@LaunchedEffect }
 
         // With a route: close in, facing the way you drive, car low in the middle so the road ahead fills the screen
-        val speed = if (s.zoomWithSpeed) (f.mph / 75f).coerceIn(0f, 1f).toDouble() else 0.0
-        val zoom = if (navigating) 18.0 + s.mapZoom.coerceIn(-1f, 1f) - speed * 1.6 else 17.0 + s.mapZoom.coerceIn(-2f, 2f) + if (s.zoomWithSpeed) 0.6 - speed * 1.8 else 0.0
+        val toTurn = nav?.takeIf { navigating && !it.arrived && it.route != null }?.toNextM
+        // With "zoom with speed" off the map keeps one distance, and still closes in for turns
+        val view = SmartZoom.view(if (s.zoomWithSpeed) f.mph else 30f, if (s.zoomWithSpeed) DriveState.speedLimitMph.value else null, toTurn)
+        val zoom = view.zoom + if (navigating) s.mapZoom.coerceIn(-1f, 1f) else s.mapZoom.coerceIn(-2f, 2f)
         val headingUp = s.headingUp || navigating
         // The car sits in the middle of the screen, moved by however much Settings says
         val dx = s.carX / 100.0 * mapView.width * 0.3
@@ -336,7 +339,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             .target(LatLng(at.lat, at.lon))
             .zoom(zoom)
             .bearing(if (headingUp) lastBearing[0].toDouble() else 0.0)
-            .tilt(if (navigating) 55.0 else if (headingUp) 45.0 else 0.0)
+            .tilt(if (navigating) 55.0 - view.turning * 12 else if (headingUp) 45.0 else 0.0)
             .padding(pad)
             .build()
         val update = CameraUpdateFactory.newCameraPosition(pos)
