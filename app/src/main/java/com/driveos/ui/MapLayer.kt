@@ -1,5 +1,13 @@
 package com.driveos.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
 import kotlin.math.sin
 import kotlin.math.cos
 import android.graphics.Typeface
@@ -479,13 +487,24 @@ private fun DrawScope.drawCar(color: Color) {
     drawRoundRect(Color(0xFFFF3B30), Offset(6f, 30f), Size(8f, 3f), CornerRadius(1.5f))
 }
 
-/** Credit the map data licenses require. */
+/** Credit the map data licenses require: a small "i" that shows the names when tapped. Also in Settings > About. */
 @Composable
 fun MapCredit(s: AppSettings, modifier: Modifier = Modifier) {
-    T(
-        "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" + if (trafficOn(s)) " · Traffic © TomTom" else "",
-        11, Color(0xFFC4CBD3), modifier = modifier,
-    )
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { if (open) { delay(5000); open = false } }
+    Row(modifier.tap("Map credits") { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+        if (open) T(
+            "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" + if (trafficOn(s)) " · Traffic © TomTom" else "",
+            11, Color(0xFFC4CBD3),
+            Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC0B0D10)).padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+        // The touch area is larger than the dot, so it is easy to hit
+        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(16.dp).clip(CircleShape).background(Color(0x990B0D10)), contentAlignment = Alignment.Center) {
+                T("i", 11, Color(0xFFC4CBD3), FontWeight.Bold)
+            }
+        }
+    }
 }
 
 /** The points of [r] from [from] meters along it to the end. */

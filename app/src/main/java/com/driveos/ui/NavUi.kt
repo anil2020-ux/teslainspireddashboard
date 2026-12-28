@@ -338,7 +338,7 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
             Toggle(s.voiceNav, "Voice directions") { on -> Prefs.update { it.copy(voiceNav = on) } }
         }
         if (nav != null) Btn("End route", Modifier.fillMaxWidth()) { NavRepo.stop() }
-        T("Or hold a spot on the map to drive there. Search by ${if (s.tomtomKey.isBlank()) "Photon" else "TomTom"}, routes by ${if (s.tomtomKey.isBlank()) "OSRM on the FOSSGIS server" else "TomTom"}.", 11, C.dim)
+        T("Or hold a spot on the map to drive there.", 11, C.dim)
     }
 }
 

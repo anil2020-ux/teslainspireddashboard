@@ -195,10 +195,7 @@ private fun Home(s: AppSettings) {
                     s,
                     Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = if (screen == Screen.MAP) 16.dp else 452.dp, bottom = 88.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xA60B0D10))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .padding(end = if (screen == Screen.MAP) 8.dp else 444.dp, bottom = 86.dp),
                 )
             }
         }

@@ -407,6 +407,7 @@ private fun AboutTab() {
     SettingRow("Android") { T("${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", 15) }
     SettingRow("Map", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap") {}
     SettingRow("Speed limits", "© OpenStreetMap contributors, through Overpass API") {}
+    SettingRow("Traffic and TomTom search", "© TomTom, when a TomTom key is set") {}
     SettingRow("Weather", "Open-Meteo.com, CC BY 4.0") {}
     SettingRow("Search and routes", "Photon by Komoot, OSRM on the FOSSGIS server, © OpenStreetMap contributors") {}
     SettingRow("Traffic", "© TomTom") {}
