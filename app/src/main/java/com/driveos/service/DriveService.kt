@@ -57,6 +57,10 @@ class DriveService : Service(), LocationListener {
     private var weatherBusy = false
     private var wakeReceiver: BroadcastReceiver? = null
     private var sleptAt = 0L
+    private var powerReceiver: BroadcastReceiver? = null
+    private var gpsResting = false
+    // With the car off, GPS would only drain the tablet. A minute is enough to save the parking spot.
+    private val gpsRest = Runnable { gpsResting = true; try { lm.removeUpdates(this) } catch (_: Exception) {} }
     // GPS is read on its own thread, so a busy screen can't leave the speed running behind
     private val gpsThread = HandlerThread("gps").apply { start() }
     private val main = Handler(Looper.getMainLooper())
@@ -73,6 +77,7 @@ class DriveService : Service(), LocationListener {
         startLocation()
         registerBluetoothWatch()
         registerWakeWatch()
+        registerPowerWatch()
         scope.launch {
             while (isActive) {
                 maybeRefreshWeather()
@@ -89,6 +94,8 @@ class DriveService : Service(), LocationListener {
         TripTracker.finish(this)
         try { lm.removeUpdates(this) } catch (_: Exception) {}
         main.removeCallbacks(work)
+        main.removeCallbacks(gpsRest)
+        powerReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
         gpsThread.quitSafely()
         gnssCallback?.let { try { lm.unregisterGnssStatusCallback(it) } catch (_: Exception) {} }
         btReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
@@ -216,12 +223,46 @@ class DriveService : Service(), LocationListener {
             override fun onReceive(context: Context, intent: Intent) {
                 val now = System.currentTimeMillis()
                 if (intent.action == Intent.ACTION_SCREEN_OFF) sleptAt = now
-                else if (sleptAt > 0 && now - sleptAt > 2 * 60_000) Drivers.ask()
+                else {
+                    wakeGps()
+                    if (sleptAt > 0 && now - sleptAt > 2 * 60_000) Drivers.ask()
+                }
             }
         }
         val f = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) }
         ContextCompat.registerReceiver(this, r, f, ContextCompat.RECEIVER_EXPORTED)
         wakeReceiver = r
+    }
+
+    private fun wakeGps() {
+        main.removeCallbacks(gpsRest)
+        if (!gpsResting) return
+        gpsResting = false
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, gpsThread.looper) } catch (_: Exception) {}
+        }
+    }
+
+    private fun registerPowerWatch() {
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (!Prefs.settings.value.screenWithPower) return
+                if (intent.action == Intent.ACTION_POWER_CONNECTED) {
+                    wakeGps()
+                    PowerScreen.wake(applicationContext)
+                } else {
+                    // A plug that shakes loose on the road must not black out the map
+                    val fix = DriveState.fix.value
+                    val moving = fix != null && System.currentTimeMillis() - fix.time < 5_000 && fix.mph > 8
+                    if (moving || PhoneRepo.call.value != null) return
+                    PowerScreen.sleep(applicationContext)
+                    main.postDelayed(gpsRest, 60_000)
+                }
+            }
+        }
+        val f = IntentFilter().apply { addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED) }
+        ContextCompat.registerReceiver(this, r, f, ContextCompat.RECEIVER_EXPORTED)
+        powerReceiver = r
     }
 
     /** When a phone connects, optionally pull DriveOS back if Android Auto/CarPlay opened by itself. */

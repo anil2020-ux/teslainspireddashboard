@@ -1,5 +1,16 @@
 [
   {
+    "code": 25,
+    "name": "0.10.5",
+    "features": [
+      "Real road signs for interstates, US and Texas highways, loops and farm roads",
+      "Highway exits show a straight arrow and an exit arrow, with yours lit",
+      "Screen can turn on and off with the car charger (turn it on in Settings, Display)",
+      "Smarter parking detection that ignores traffic",
+      "Warnings-only voice: traffic alerts without turn directions"
+    ]
+  },
+  {
     "code": 24,
     "name": "0.10.4",
     "features": [

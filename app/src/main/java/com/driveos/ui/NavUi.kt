@@ -119,11 +119,17 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
                 ) { words -> T(words, 28, weight = FontWeight.SemiBold, maxLines = 2) }
                 if (!n.arrived) HighwaySign(step)
                 // Which lane to be in, from about a mile before the turn
-                AnimatedVisibility(!n.arrived && step.lanes.size > 1 && n.toNextM < 1600) { LaneRow(step.lanes) }
+                // An exit with no lane data still shows the choice: carry on, or take it
+                val lanes = step.lanes.takeIf { it.size > 1 } ?: if (!step.leaving) emptyList() else {
+                    val off = Lane(listOf(step.turn), step.turn)
+                    val on = Lane(listOf(Turn.STRAIGHT), null)
+                    if (step.turn == Turn.LEFT || step.turn == Turn.SLIGHT_LEFT) listOf(off, on) else listOf(on, off)
+                }
+                AnimatedVisibility(!n.arrived && lanes.size > 1 && n.toNextM < 1600) { LaneRow(lanes) }
             }
         }
         val then = steps?.getOrNull(n.stepIndex + 1)
-        if (then != null && step != null && !n.arrived && step.towns.isBlank() && step.lanes.size < 2) Row(
+        if (then != null && step != null && !n.arrived && step.towns.isBlank() && step.lanes.size < 2 && !step.leaving) Row(
             Modifier.fillMaxWidth().background(Color(0x47000000)).padding(horizontal = 22.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

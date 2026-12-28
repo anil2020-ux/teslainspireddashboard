@@ -59,6 +59,7 @@ data class AppSettings(
     val lowFuelAlert: Boolean = true,
     val showRange: Boolean = true,      // miles left on the dashboard
     val showMpg: Boolean = true,        // the car's mpg on the dashboard
+    val screenWithPower: Boolean = false, // screen on and off with the car charger
     val alertsOnly: Boolean = false,    // speak warnings but not each turn
     val showOdo: Boolean = true,        // the car's total miles on the dashboard
 
@@ -178,6 +179,7 @@ object Prefs {
             showMpg = me.getBoolean("showMpg", d.showMpg),
             showOdo = me.getBoolean("showOdo", d.showOdo),
             alertsOnly = me.getBoolean("alertsOnly", d.alertsOnly),
+            screenWithPower = me.getBoolean("screenWithPower", d.screenWithPower),
             projectionPackage = sp.getString("projectionPackage", d.projectionPackage) ?: d.projectionPackage,
             returnGuard = sp.getBoolean("returnGuard", d.returnGuard),
             carX = me.getInt("carX", d.carX),
@@ -227,6 +229,7 @@ object Prefs {
             .putBoolean("showRange", s.showRange)
             .putBoolean("showMpg", s.showMpg)
             .putBoolean("showOdo", s.showOdo).putBoolean("alertsOnly", s.alertsOnly)
+            .putBoolean("screenWithPower", s.screenWithPower)
             .apply()
         // Belongs to the car, shared by every driver
         sp.edit()

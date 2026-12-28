@@ -29,7 +29,8 @@ enum class Turn { STRAIGHT, LEFT, RIGHT, SLIGHT_LEFT, SLIGHT_RIGHT, UTURN, ROUND
 data class Lane(val arrows: List<Turn>, val follow: Turn?)
 
 data class NavStep(val text: String, val turn: Turn, val at: Double, val lanes: List<Lane> = emptyList(),
-    val exit: String = "", val shield: String = "", val towns: String = "")
+    val exit: String = "", val shield: String = "", val towns: String = "",
+    val leaving: Boolean = false)    // an exit ramp off the road you're on
 
 /** A slow stretch of a route, in meters from its start. [heavy] is shown red, otherwise yellow. */
 data class Jam(val from: Double, val to: Double, val heavy: Boolean, val delaySec: Int = 0, val incident: String? = null)
@@ -635,7 +636,8 @@ object NavRepo {
                 NavStep(text, turn, i.optDouble("routeOffsetInMeters", 0.0) * scale,
                     exit = i.optString("exitNumber"),
                     shield = i.optJSONArray("roadNumbers")?.optString(0).orEmpty().ifBlank { i.optString("roadNumber") },
-                    towns = i.optString("signpostText").ifBlank { i.optString("signpost") })
+                    towns = i.optString("signpostText").ifBlank { i.optString("signpost") },
+                    leaving = "EXIT" in m && "ROUNDABOUT" !in m)
             }.ifEmpty { listOf(NavStep("Arrive at ${d.name}", Turn.ARRIVE, along.last())) }
         val sections = o.optJSONArray("sections") ?: JSONArray()
         val tolls = (0 until sections.length()).map { sections.getJSONObject(it) }
@@ -752,7 +754,8 @@ object NavRepo {
                 val m = s.getJSONObject("maneuver")
                 if (m.getString("type") != "depart") steps += step(s, m, at * scale, d).let { st -> st.copy(
                     lanes = osrmLanes(s, st.turn), exit = s.optString("exits").substringBefore(';'),
-                    shield = s.optString("ref").substringBefore(';'), towns = s.optString("destinations").replace(";", " · ")
+                    shield = s.optString("ref").substringBefore(';'), towns = s.optString("destinations").replace(";", " · "),
+                    leaving = m.getString("type") == "off ramp"
                 ) }
                 val cross = s.optJSONArray("intersections")
                 if (cross != null && (0 until cross.length()).any { c -> cross.getJSONObject(c).optJSONArray("classes")?.let { cl -> (0 until cl.length()).any { cl.getString(it) == "toll" } } == true }) {

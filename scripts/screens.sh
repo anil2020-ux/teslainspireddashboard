@@ -49,6 +49,15 @@ tapText "Address or place"; sleep 3; shot stop-search
 tapText "Coffee"; sleep 8; tapText "Coffee Techs"; sleep 14; shot stop-added
 tapText "Edit stop"; sleep 2; shot stop-edit
 dt 730 40; lt 132 469; shot about
+# Screen follows car power (only does something where that setting is on)
+pkill -f "emu geo fix" || true; sleep 8
+adb shell dpm set-active-admin com.driveos/.service.PowerAdmin >> shots/versions.txt 2>&1
+awake() { echo "$1: $(adb shell dumpsys power | grep -m1 mWakefulness= | tr -d ' \r')" >> shots/power.txt; }
+adb shell dumpsys battery unplug; sleep 4; awake unplugged
+adb shell dumpsys battery set ac 1; sleep 4; awake plugged
+adb shell wm dismiss-keyguard; sleep 4; shot power-back
+adb shell dpm remove-active-admin com.driveos/.service.PowerAdmin >> shots/versions.txt 2>&1
+adb shell dumpsys battery reset
 # Updater: install an old test build that looks for updates on this machine, and update it for real
 pkill -f "emu geo fix" || true; kill %1 2>/dev/null || true; wait 2>/dev/null
 mkdir -p serve && cp app/build/outputs/apk/debug/app-debug.apk serve/DriveOS.apk && cp app/src/main/assets/whatsnew.json serve/

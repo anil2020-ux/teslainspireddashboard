@@ -53,6 +53,7 @@ import com.driveos.data.Prefs
 import com.driveos.data.TripsRepo
 import com.driveos.data.VehicleMath
 import com.driveos.service.CompatItem
+import com.driveos.service.PowerScreen
 import com.driveos.service.SpeedAlertManager
 import com.driveos.service.Support
 import com.driveos.service.SystemInfo
@@ -285,6 +286,12 @@ private fun DisplayTab(s: AppSettings) {
     }
     SettingRow("Status icons in top bar", "Phone, GPS and internet. Clock and weather always show.") {
         Toggle(s.statusIcons, "Status icons") { on -> Prefs.update { it.copy(statusIcons = on) } }
+    }
+    SettingRow("Screen follows car power", "On when the charger turns on, off when it stops. Allow the Android prompt, and set screen lock to None.") {
+        Toggle(s.screenWithPower, "Screen follows car power") { on ->
+            Prefs.update { it.copy(screenWithPower = on) }
+            if (on) PowerScreen.askToAllow(context)
+        }
     }
     SettingRow("Open on startup", "Pick DriveOS as the Home app") {
         Btn("Choose Home app") { context.open(Intent(Settings.ACTION_HOME_SETTINGS)) }
