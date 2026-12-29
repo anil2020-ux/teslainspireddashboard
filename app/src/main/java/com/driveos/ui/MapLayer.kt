@@ -224,7 +224,9 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             style.addImage("crossing", railCrossing(density.density))
             // Above street names, so a name never hides the blue line. City names stay on top.
             val top = style.layers.firstOrNull { it.id == "water-name" }?.id
-            addLaneLayers(style, top, night)
+            // Under the street names, so those stay readable
+            val labels = style.layers.firstOrNull { it.id == "traffic" } ?: style.layers.firstOrNull { it is SymbolLayer }
+            addLaneLayers(style, labels?.id, night)
             listOf(
                 // The choices not picked, in grey under the picked one
                 LineLayer("alt-line", "alt").withProperties(

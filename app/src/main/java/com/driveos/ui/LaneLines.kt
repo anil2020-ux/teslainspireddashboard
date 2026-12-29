@@ -14,10 +14,15 @@ import org.maplibre.geojson.Point
 
 private const val LANE_M = 3.5
 
-/** Meters on the ground to screen units, around the latitude of the southern states. */
+/**
+ * Meters on the ground to screen units. True to scale from zoom 18; further out, at road speeds,
+ * the lanes are drawn wider than life so they can still be told apart.
+ */
 private fun meters(prop: String): Expression = Expression.interpolate(
     Expression.exponential(2f), Expression.zoom(),
-    Expression.stop(15, Expression.product(Expression.get(prop), Expression.literal(0.485f))),
+    Expression.stop(14.4f, Expression.product(Expression.get(prop), Expression.literal(1.1f))),
+    Expression.stop(16, Expression.product(Expression.get(prop), Expression.literal(1.9f))),
+    Expression.stop(18, Expression.product(Expression.get(prop), Expression.literal(3.9f))),
     Expression.stop(20, Expression.product(Expression.get(prop), Expression.literal(15.5f))),
 )
 
@@ -26,7 +31,7 @@ internal fun addLaneLayers(style: Style, above: String?, night: Boolean) {
     style.addSource(GeoJsonSource("lanes"))
     fun only(kind: String) = Expression.eq(Expression.get("kind"), Expression.literal(kind))
     fun add(layer: LineLayer) {
-        layer.minZoom = 16f
+        layer.minZoom = 14.2f
         if (above != null) style.addLayerBelow(layer, above) else style.addLayer(layer)
     }
     add(LineLayer("lane-road", "lanes").apply { setFilter(only("road")) }.withProperties(
