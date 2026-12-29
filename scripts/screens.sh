@@ -22,6 +22,9 @@ lt 520 330; shot tapped
 tapText() { read X Y < <(adb exec-out uiautomator dump /dev/tty 2>/dev/null | python3 -c "
 import re,sys
 m=re.search(r'text=\"$1\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(0,0)"); echo "$1 at $X $Y" >> shots/taps.txt; tap $X $Y; }
+tapDesc() { read X Y < <(adb exec-out uiautomator dump /dev/tty 2>/dev/null | python3 -c "
+import re,sys
+m=re.search(r'content-desc=\"$1\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(0,0)"); echo "$1 at $X $Y" >> shots/taps.txt; tap $X $Y; }
 rt 55 103; shot music-full; tapText "Lyrics"; shot music-plain; rt 63 111
 # Settings only opens when parked
 kill %1 2>/dev/null || true; pkill -f "emu geo fix" || true
@@ -45,7 +48,7 @@ LAT=$(awk "BEGIN{print 30.2672+0.012}")
 ( for i in $(seq 0 40); do adb emu geo fix -97.7431 $LAT 150 9 0 >/dev/null; sleep 1; done ) &
 PARK=$!
 sleep 6
-tapText "Show the map"; sleep 2; shot map-only; tapText "Driver's view"; sleep 8; shot driver-parked
+tapDesc "Show the map"; sleep 2; shot map-only; tapDesc "Driver.{1,6}s view"; sleep 8; shot driver-parked
 dt 58 40; shot search
 tapText "More"; shot search-more; tapText "Back to recent"
 tapText "Address, store or city"; adb shell input text "7201%sFM%s725%sMcQueeney%sTX%s78123"; sleep 8; shot address
