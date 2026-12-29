@@ -19,6 +19,10 @@ import com.driveos.service.SpeedLimitRepo
 import com.driveos.service.DayNight
 import com.driveos.service.RoadSnap
 import com.driveos.service.SmartZoom
+import com.driveos.service.StreetDetail
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.driveos.service.NavRepo
 import com.driveos.service.RoadIncidents
 import com.driveos.service.Route
@@ -205,6 +209,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             }
             style.addSource(GeoJsonSource("alt"))
             style.addSource(GeoJsonSource("route"))
+            style.addImage("route-chevron", routeChevron(density.density, mono))
             style.addSource(GeoJsonSource("jams"))
             style.addSource(GeoJsonSource("dest"))
             style.addSource(GeoJsonSource("turn"))
@@ -233,12 +238,18 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                     PropertyFactory.lineColor(if (mono) 0xFF6E6E6E.toInt() else 0xFFB7C3D6.toInt()), PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"),
                     PropertyFactory.lineWidth(7f), PropertyFactory.lineOpacity(0.9f),
                 ),
-                line("route-case", if (mono) 0xFF5C5C5C.toInt() else 0xFF1E52B8.toInt(), 1.7f),
-                line("route-line", if (mono) 0xFFEDEDED.toInt() else 0xFF4C92FF.toInt(), 1.25f),
+                line("route-case", if (mono) 0xFF41444A.toInt() else 0xFF123E93.toInt(), 1.55f),
+                line("route-line", if (mono) 0xFFF5F6F8.toInt() else 0xFF367FFF.toInt(), 1.16f),
                 // Slow stretches of your own route, painted over its line
-                line("route-jams", 0xFFFFC400.toInt(), 1.25f, "jams").withProperties(
+                line("route-jams", 0xFFFFC400.toInt(), 1.16f, "jams").withProperties(
                     PropertyFactory.lineColor(Expression.match(Expression.get("heavy"), Expression.color(0xFFFFC400.toInt()), Expression.stop("yes", Expression.color(0xFFFF3B30.toInt())))),
                 ),
+                SymbolLayer("route-direction", "route").withProperties(
+                    PropertyFactory.symbolPlacement("line"), PropertyFactory.symbolSpacing(155f),
+                    PropertyFactory.iconImage("route-chevron"), PropertyFactory.iconKeepUpright(false),
+                    PropertyFactory.iconRotationAlignment("map"), PropertyFactory.iconPitchAlignment("map"),
+                    PropertyFactory.iconIgnorePlacement(true), PropertyFactory.iconPadding(1f),
+                ).apply { minZoom = 15f },
                 CircleLayer("turn", "turn").withProperties(
                     PropertyFactory.circleRadius(11f), PropertyFactory.circleColor(0xFFFFFFFF.toInt()),
                     PropertyFactory.circleStrokeColor(if (mono) 0xFF000000.toInt() else 0xFF0B1F3D.toInt()), PropertyFactory.circleStrokeWidth(4f),
@@ -319,6 +330,30 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         val offset = if (own == null) arrayOf(0f, 0f)
             else arrayOf((sign.left - sign.right) / 2 * 27f / 9.5f, (sign.top - sign.bottom) / 2 * 27f / 9.5f)
         layer.setProperties(PropertyFactory.textOffset(offset), PropertyFactory.textColor((sign?.ink ?: 0xFF000000).toInt()))
+    }
+
+    // Fetch only while visible, off the GPS and UI threads. Reuse the collection on style reload.
+    var details by remember { mutableStateOf<FeatureCollection?>(null) }
+    LaunchedEffect(lifecycle) {
+        var center: com.driveos.data.Fix? = null
+        var retryAfter = 0L
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            DriveState.fix.collect { f ->
+                if (f == null || f.accuracy > 35f || f.mph > 46f) return@collect
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now < retryAfter || center?.let { StreetDetail.distance(it, f) < 315 } == true) return@collect
+                retryAfter = now + 30000
+                val result = withContext(Dispatchers.IO) { runCatching { StreetDetail.load(f) }.getOrNull() }
+                if (result == null) retryAfter = now + 90000 else {
+                    center = f
+                    details = result
+                }
+            }
+        }
+    }
+    LaunchedEffect(map, styled, details) {
+        val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("road-detail")
+        details?.let { src?.setGeoJson(it) }
     }
 
     val incidents by RoadIncidents.signs.collectAsStateWithLifecycle()
@@ -734,5 +769,23 @@ private fun incidentIcon(density: Float, closed: Boolean): Bitmap {
         canvas.drawLines(floatArrayOf(18f,14f,14f,21f, 14f,21f,12f,27f, 14f,21f,19f,23f,
             19f,23f,19f,29f, 18f,14f,22f,19f, 13f,15f,27f,25f, 24f,26f,29f,26f), paint)
     }
+    return bitmap
+}
+
+// MapLibre aligns the positive x-axis of a line symbol with the route's point order.
+private fun routeChevron(density: Float, mono: Boolean): Bitmap {
+    val px = (10 * density).roundToInt().coerceAtLeast(10)
+    val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    canvas.scale(px / 10f, px / 10f)
+    val path = android.graphics.Path().apply { moveTo(3f, 1.8f); lineTo(6.5f, 5f); lineTo(3f, 8.2f) }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (mono) 0xCC30343C.toInt() else 0xF5FFFFFF.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 2.1f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    canvas.drawPath(path, paint)
     return bitmap
 }

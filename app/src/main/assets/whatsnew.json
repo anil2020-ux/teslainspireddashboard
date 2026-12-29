@@ -4,7 +4,9 @@
     "name": "0.10.9",
     "features": [
       "Lane lines on the map when zoomed in, where OpenStreetMap knows the lane count",
-      "3D buildings you can actually see, tall ones tall"
+      "3D buildings you can actually see, tall ones tall",
+      "Sharper street names, separate bridges, and crossings and turn arrows at junctions where mapped",
+      "Cleaner route line with direction arrows"
     ]
   },
   {
