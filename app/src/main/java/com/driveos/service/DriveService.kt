@@ -78,6 +78,7 @@ class DriveService : Service(), LocationListener {
         registerBluetoothWatch()
         registerWakeWatch()
         registerPowerWatch()
+        scope.launch { RouteWeather.monitor() }
         scope.launch {
             while (isActive) {
                 if (NavRepo.nav.value != null || NavRepo.preview.value != null) {
@@ -89,7 +90,7 @@ class DriveService : Service(), LocationListener {
         scope.launch {
             while (isActive) {
                 maybeRefreshWeather()
-                delay(60_000)
+                delay(if (DriveState.weather.value == null && DriveState.fix.value == null) 2_000 else 60_000)
             }
         }
     }
@@ -217,11 +218,11 @@ class DriveService : Service(), LocationListener {
         val f = DriveState.fix.value ?: return
         val w = DriveState.weather.value
         val stale = w == null || System.currentTimeMillis() - w.updatedAt > 15 * 60_000 ||
-            Math.abs(w.lat - f.lat) + Math.abs(w.lon - f.lon) > 0.2
+            Math.abs(w.lat - f.lat) + Math.abs(w.lon - f.lon) > 0.035
         if (!stale || weatherBusy) return
         weatherBusy = true
         try {
-            DriveState.weather.value = withContext(Dispatchers.IO) { WeatherRepo.fetch(f.lat, f.lon) }
+            DriveState.weather.value = withContext(Dispatchers.IO) { WeatherRepo.fetch(applicationContext, f.lat, f.lon) }
         } catch (_: Exception) {
             // keep the last forecast, try again next minute
         } finally {

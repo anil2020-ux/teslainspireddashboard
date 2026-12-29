@@ -297,7 +297,7 @@ object NavRepo {
         say("Continuing to ${next.destination.name}")
     }
 
-    fun stop() { generation++; nav.value = null; faster.value = null; stopMenu.value = false; pickingStop.value = false }
+    fun stop() { RouteWeather.reset(); generation++; nav.value = null; faster.value = null; stopMenu.value = false; pickingStop.value = false }
 
     fun switchToFaster() {
         val n = nav.value ?: return
@@ -317,7 +317,7 @@ object NavRepo {
         refresh: Boolean = false,
     ) {
         generation++
-        if (!refresh) { eta = DriveEta(); retryClosureAt = 0L }
+        if (!refresh) { RouteWeather.reset(); eta = DriveEta(); retryClosureAt = 0L }
         segment = 0; offCount = 0
         val fix = DriveState.fix.value
         val initial = if (fix == null) r.seconds else eta.estimate(r.timing, 0.0, fix.time, fix.speedMps, fix.accuracy)

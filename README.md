@@ -20,6 +20,14 @@ Map: OpenFreeMap © OpenMapTiles Data from OpenStreetMap. Weather: Open-Meteo.co
 
 `app/debug.keystore` is a throwaway test key so new builds install over old ones. Don't use it for a store release.
 
+## Local and route weather
+
+Tap the weather chip to see the town, current conditions, wind and precipitation chance. The parked view has four six-hour pages and a seven-day outlook including today. The driving view shows the next four hours. Android's geocoder supplies the place name. Coordinates appear when a name is unavailable. The displayed location belongs to the last successful weather update. The app checks for a refresh every minute and requests fresh data after about 15 minutes or a few kilometres of travel.
+
+Starting guidance requests forecasts for up to seven points along the active route, up to two hours ahead. DriveOS uses the route's travel times and the nearest hourly forecast in UTC. The guide shows the first forecast hazard when the next maneuver is more than 500 metres away. Voice directions can announce each hazard type once per route within 15 minutes, subject to alert mute. Timing and duration are estimates based on sampled locations. Short or highly localized events may be missed.
+
+Open-Meteo receives the current forecast coordinates and, during navigation, sampled route coordinates rounded to three decimal places. Android's location provider may use a network service for place names. No new API key is required. Route weather refreshes every ten minutes while connected and expires after twenty minutes. The app clears route weather when guidance ends or a new route replaces the old one.
+
 ## Smart map handoff for Claude
 
 ### Scope and branch

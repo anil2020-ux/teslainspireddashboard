@@ -50,6 +50,7 @@ object MapUi {
 }
 
 data class Weather(
+    val location: String,
     val tempF: Int,
     val feelsF: Int,
     val code: Int,
@@ -65,5 +66,5 @@ data class Weather(
     val lon: Double,
 )
 
-data class HourWeather(val label: String, val tempF: Int, val rainPct: Int)
+data class HourWeather(val hour: Int, val code: Int, val tempF: Int, val rainPct: Int)
 data class DayWeather(val label: String, val code: Int, val highF: Int, val lowF: Int, val rainPct: Int)

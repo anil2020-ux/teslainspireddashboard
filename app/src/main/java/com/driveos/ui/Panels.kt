@@ -410,41 +410,67 @@ fun WeatherPanel(s: AppSettings) {
     val context = LocalContext.current
     val weather by DriveState.weather.collectAsStateWithLifecycle()
     val w = weather
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        PanelTitle("Weather", w?.let { "Updated " + DateFormat.getTimeFormat(context).format(Date(it.updatedAt)) })
-        if (w == null) {
-            T("Waiting for GPS and internet.", 15, C.dim)
-            return@Column
+    if (w == null) {
+        T("Waiting for GPS and internet.", 18, C.dim)
+        return
+    }
+    val compact = carMoving()
+    val alert by com.driveos.service.RouteWeather.ahead.collectAsStateWithLifecycle()
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Column(Modifier.weight(1.45f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            T(w.location, 25, weight = FontWeight.SemiBold, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Glyph(weatherIcon(w.code), 54.dp, Color(0xFFF5C04A))
+                T(Fmt.temp(w.tempF, s), 42, weight = FontWeight.Bold)
+                Column {
+                    T(WeatherRepo.describe(w.code), 18, maxLines = 1)
+                    T("Feels like " + Fmt.temp(w.feelsF, s), 15, C.dim)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Stat("High / low", "${Fmt.temp(w.highF, s)} / ${Fmt.temp(w.lowF, s)}", Modifier.weight(1f))
+                Stat("Wind", "${Fmt.speed(w.windMph.toFloat(), s)} ${Fmt.speedUnit(s)} ${w.windDir}", Modifier.weight(1f))
+                Stat("Precip.", "${w.rainPct}%", Modifier.weight(1f))
+            }
+            alert?.let { T("On route · ${it.kind} in ~${it.minutes} min", 17, C.amber, maxLines = 1) }
+            T(if (compact) "Next 4 hours" else "Hourly forecast", 19, weight = FontWeight.Medium)
+            var page by remember(w.updatedAt) { mutableStateOf(0) }
+            val hours = if (compact) w.hourly.take(4) else w.hourly.drop(page * 6).take(6)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                hours.forEach { h ->
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(C.tile).padding(vertical = 9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val hour = if (s.clock24) "%02d:00".format(h.hour)
+                            else "${(h.hour + 11) % 12 + 1} " + if (h.hour < 12) "AM" else "PM"
+                        T(hour, 14, C.dim)
+                        Glyph(weatherIcon(h.code), 24.dp, LocalAccent.current)
+                        T(Fmt.temp(h.tempF, s), 19, weight = FontWeight.SemiBold)
+                        T("${h.rainPct}%", 14, C.dim)
+                    }
+                }
+            }
+            if (!compact) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Next 6 h", "7–12 h", "13–18 h", "19–24 h").forEachIndexed { i, label ->
+                    Btn(label, Modifier.weight(1f), if (page == i) LocalAccent.current else C.button,
+                        if (page == i) C.onAccent else C.text, 52.dp) { page = i }
+                }
+            }
+            T("Open-Meteo · Updated " + DateFormat.getTimeFormat(context).format(Date(w.updatedAt)), 13, C.dim)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Glyph(weatherIcon(w.code), 72.dp, Color(0xFFF5C04A))
-            Column {
-                T(Fmt.temp(w.tempF, s), 54, weight = FontWeight.Bold)
-                T("${WeatherRepo.describe(w.code)} · feels like ${Fmt.temp(w.feelsF, s)}", 15, C.dim)
+        if (!compact) Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            T("7-day forecast", 24, weight = FontWeight.SemiBold)
+            w.daily.forEach { d ->
+                Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(C.tile)
+                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    T(d.label, 16, modifier = Modifier.width(60.dp), maxLines = 1)
+                    Glyph(weatherIcon(d.code), 26.dp, LocalAccent.current)
+                    T(WeatherRepo.describe(d.code), 15, modifier = Modifier.weight(1f), maxLines = 1)
+                    T("${d.rainPct}%", 15, C.dim)
+                    T("${Fmt.temp(d.highF, s)} / ${Fmt.temp(d.lowF, s)}", 16)
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat("High / low", "${Fmt.temp(w.highF, s)} / ${Fmt.temp(w.lowF, s)}", Modifier.weight(1f))
-            Stat("Wind", "${Fmt.speed(w.windMph.toFloat(), s)} ${Fmt.speedUnit(s)} ${w.windDir}", Modifier.weight(1f))
-            Stat("Rain", "${w.rainPct}%", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            w.hourly.forEach { h ->
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(C.tile).padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) { T(h.label, 12, C.dim); T(Fmt.temp(h.tempF, s), 17, weight = FontWeight.SemiBold); T("${h.rainPct}%", 12, C.dim) }
-            }
-        }
-        w.daily.forEach { d ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                T(d.label, 15, modifier = Modifier.weight(1f))
-                T(WeatherRepo.describe(d.code) + if (d.rainPct >= 20) " ${d.rainPct}%" else "", 15, C.dim, modifier = Modifier.weight(2f))
-                T("${Fmt.temp(d.highF, s)} / ${Fmt.temp(d.lowF, s)}", 15)
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        T("Weather data by Open-Meteo.com", 11, C.dim)
     }
 }
 

@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -128,7 +129,7 @@ private fun Home(s: AppSettings) {
     var screen by rememberSaveable { mutableStateOf(Screen.MUSIC) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val movingNow = carMoving()
-    val wide = screen == Screen.TRIPS || (expanded && screen == Screen.MUSIC)
+    val wide = (screen == Screen.WEATHER && !movingNow) || screen == Screen.TRIPS || (expanded && screen == Screen.MUSIC)
     LaunchedEffect(screen) { if (screen != Screen.MUSIC) expanded = false }
     var askLimit by remember { mutableStateOf(false) }
     var booting by rememberSaveable { mutableStateOf(true) }
@@ -377,7 +378,7 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onOpen: (Screen) -> Unit)
             Glyph(weatherIcon(w?.code ?: 0), 20.dp, Color(0xFFF5C04A))
             if (w == null) T("Weather loading", 15, C.dim) else {
                 T(Fmt.temp(w.tempF, s), 15, weight = FontWeight.Medium)
-                T("${WeatherRepo.describe(w.code)} · H ${Fmt.temp(w.highF, s)} L ${Fmt.temp(w.lowF, s)}", 15, C.dim)
+                T(w.location.substringBefore(","), 15, C.dim, modifier = Modifier.widthIn(max = 152.dp), maxLines = 1)
             }
         }
         Spacer(Modifier.weight(1f))

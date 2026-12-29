@@ -143,8 +143,14 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
                 AnimatedVisibility(!n.arrived && lanes.size > 1 && n.toNextM < 1600) { LaneRow(lanes) }
             }
         }
+        val weather by com.driveos.service.RouteWeather.ahead.collectAsStateWithLifecycle()
+        if (!n.arrived && n.toNextM > 500) weather?.let { alert ->
+            val span = if (alert.duration > 0) " · ~${alert.duration} min stretch" else ""
+            T("${alert.kind} in ~${alert.minutes} min$span", 16, C.amber, FontWeight.Medium,
+                Modifier.padding(start = 22.dp, bottom = 12.dp), maxLines = 1)
+        }
         val then = steps?.getOrNull(n.stepIndex + 1)
-        if (then != null && step != null && !n.arrived && step.towns.isBlank() && step.lanes.size < 2 && !step.leaving) Row(
+        if ((weather == null || n.toNextM <= 500) && then != null && step != null && !n.arrived && step.towns.isBlank() && step.lanes.size < 2 && !step.leaving) Row(
             Modifier.fillMaxWidth().background(Color(0x47000000)).padding(horizontal = 22.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
