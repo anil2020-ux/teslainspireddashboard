@@ -56,6 +56,9 @@ async function draw() {
     map = new maplibregl.Map({ container: 'map', style: await style(), center: [-98.35, 39.5], zoom: 3, pitch: 45, attributionControl: false });
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
     map.on('dragstart', () => follow = false);
+    map.on('load', () => { styleReady = true; drawLine(line); });
+    for (const on of ['mousedown', 'touchstart']) map.on(on, () => holding = true);
+    for (const off of ['mouseup', 'touchend', 'touchcancel', 'dragend']) map.on(off, () => holding = false);
   } catch (e) {
     map = null;
     $('map').innerHTML = '<p style="padding:30% 30px;text-align:center;color:#98A2B3">This browser can’t draw the map. The address and distance still work.</p>';
@@ -66,6 +69,46 @@ const clear = () => ({ top: 60, left: 0, right: 0, bottom: $('sheet').offsetHeig
 
 let car = null, carMarker = null, meMarker = null, me = null, watch = null, follow = true, names = {}, popup = null;
 let road = null, roadAt = 0;
+let shown = null, goal = null, goalAt = 0, frame = 0, holding = false, styleReady = false, line = null;
+
+// The car glides from where it was drawn to where it now is, over about as long as the last gap between reports
+function glide(to) {
+  if (goal && goal.lat === to.lat && goal.lon === to.lon && goal.hd === to.hd) return;
+  const now = performance.now();
+  const span = Math.min(5000, Math.max(1000, now - goalAt));
+  goal = to; goalAt = now;
+  cancelAnimationFrame(frame);
+  const from = shown || to;
+  const turn = ((((to.hd || 0) - (from.hd || 0)) % 360) + 540) % 360 - 180;
+  const far = miles(from, to) > 0.5;   // came back after a gap: go straight there
+  const step = t => {
+    const k = far ? 1 : Math.min(1, (t - now) / span);
+    shown = { lat: from.lat + (to.lat - from.lat) * k, lon: from.lon + (to.lon - from.lon) * k, hd: (from.hd || 0) + turn * k };
+    place();
+    if (k < 1) frame = requestAnimationFrame(step);
+  };
+  step(now);
+}
+function place() {
+  if (!carMarker || !shown) return;
+  carMarker.setLngLat([shown.lon, shown.lat]).setRotation(shown.hd);
+  if (popup && popup.isOpen()) popup.setLngLat([shown.lon, shown.lat]);
+  if (follow && !holding && !map.isEasing()) map.jumpTo({ center: [shown.lon, shown.lat], padding: clear() });
+}
+
+// The road from the car to you
+function drawLine(geometry) {
+  line = geometry;
+  if (!map || !styleReady) return;
+  const data = { type: 'Feature', properties: {}, geometry: line || { type: 'LineString', coordinates: [] } };
+  if (map.getSource('route')) { map.getSource('route').setData(data); return; }
+  if (!line) return;
+  map.addSource('route', { type: 'geojson', data });
+  const labels = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
+  const round = { 'line-cap': 'round', 'line-join': 'round' };
+  map.addLayer({ id: 'route-glow', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#4C8DFF', 'line-width': 13, 'line-opacity': .25 } }, labels);
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#4C8DFF', 'line-width': 5 } }, labels);
+}
 
 function carElement(color) {
   const el = document.createElement('div');
@@ -122,17 +165,19 @@ async function measure() {
   if (!me) {
     stats([[String(Math.round(car.mph || 0)), 'mph'],
       [clock(Date.now(), car.tz), car.tz ? who + '’s time' : 'Time now'],
-      [clock(Date.now() - age * 1000), 'Last update']]);
+      car.stop ? [duration((Date.now() - car.stop) / 1000), 'stopped']
+        : car.on ? [duration((Date.now() - car.on) / 1000), 'this drive'] : [clock(Date.now() - age * 1000), 'Last update']]);
     return;
   }
   if (Date.now() - roadAt > 60000) {
     roadAt = Date.now();
     try {
-      const r = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${car.lon},${car.lat};${me.lon},${me.lat}?overview=false`)).json();
+      const r = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${car.lon},${car.lat};${me.lon},${me.lat}?overview=full&geometries=geojson`)).json();
       road = r.routes && r.routes[0] ? r.routes[0] : null;
     } catch (e) { road = null; }
   }
   if (!car || !me) return;
+  drawLine(road ? road.geometry : null);
   if (road) stats([[(road.distance / 1609.34).toFixed(1), 'miles away'], [duration(road.duration), 'drive'], [clock(Date.now() + road.duration * 1000), 'arrives']]);
   else stats([[miles(car, me).toFixed(1), 'miles away'], ['–', 'drive'], ['–', 'arrives']]);
 }
@@ -143,7 +188,7 @@ async function tellCar() {
 
 $('track').onclick = () => {
   if (watch !== null) {
-    navigator.geolocation.clearWatch(watch); watch = null; me = null; road = null;
+    navigator.geolocation.clearWatch(watch); watch = null; me = null; road = null; roadAt = 0; drawLine(null);
     if (meMarker) { meMarker.remove(); meMarker = null; }
     $('track').textContent = 'Track me'; $('shareRow').classList.add('hidden'); $('showMe').checked = false;
     measure(); tellCar();
@@ -186,17 +231,21 @@ async function refresh() {
     ['track', 'follow', 'ask', 'stats', 'shareRow'].forEach(i => show(i, false));
     live(false, 'Off');
     if (carMarker) { carMarker.remove(); carMarker = null; }
+    cancelAnimationFrame(frame); shown = goal = null; road = null; roadAt = 0; drawLine(null);
     return;
   }
   names = (await open(data.hello)) || names;
   if (names.color) document.documentElement.style.setProperty('--car', names.color);
   $('title').textContent = names.to ? `Hi ${names.to}, ${names.from || 'your friend'} is sharing a drive` : 'Live drive';
+  show('face', !!names.pic);
+  if (names.pic) $('face').src = 'data:image/jpeg;base64,' + names.pic;
   $('shareText').textContent = `Show me on ${names.from ? names.from + '’s' : 'their'} map`;
   const next = await open(data.car);
   show('track', !!next); show('follow', !!next); show('ask', !next);
   if (!next) {
     car = null;
     if (carMarker) { carMarker.remove(); carMarker = null; }
+    cancelAnimationFrame(frame); shown = goal = null; road = null; roadAt = 0; drawLine(null);
     if (popup) popup.remove();
     stats(null); show('shareRow', false); live(false, 'Not live');
     $('ask').disabled = data.requested;
@@ -210,11 +259,10 @@ async function refresh() {
   age = data.age || 0;
   if (map) {
     if (!carMarker) carMarker = new maplibregl.Marker({ element: carElement(car.color || '#E5484D'), rotationAlignment: 'map', pitchAlignment: 'viewport' }).setLngLat([car.lon, car.lat]).addTo(map);
-    carMarker.setLngLat([car.lon, car.lat]).setRotation(car.hd || 0);
-    if (first) map.jumpTo({ center: [car.lon, car.lat], zoom: 16.8, padding: clear() });
-    else if (follow) map.easeTo({ center: [car.lon, car.lat], duration: 2500, easing: t => t, padding: clear() });
+    if (first) { shown = goal = null; map.jumpTo({ center: [car.lon, car.lat], zoom: 16.8, padding: clear() }); }
+    glide({ lat: car.lat, lon: car.lon, hd: car.hd || 0 });
   }
-  if (popup && popup.isOpen()) showPlace();
+  if (popup && popup.isOpen()) popup.setText(car.at || car.lat.toFixed(5) + ', ' + car.lon.toFixed(5));
   const old = age > 45, moving = car.mph > 2;
   live(!old, old ? `Seen ${duration(age)} ago` : moving ? 'Live · Driving' : 'Live · Parked');
   $('status').textContent = car.at ? (moving && !old ? 'Near ' : 'At ') + car.at.replace(/, USA$/, '') : moving ? 'On the road' : 'Stopped';

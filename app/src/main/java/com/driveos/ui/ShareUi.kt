@@ -4,6 +4,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.asImageBitmap
+import com.driveos.data.Driver
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +65,7 @@ fun SharePanel() {
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         T("Share my drive", 22, weight = FontWeight.SemiBold)
+        if (!moving && code == null) ShownAs(driver)
         val shown = code?.takeIf { c -> mine.any { it.id == c.id } }
         if (shown != null) {
             T("${shown.name}'s link. Scan it with your phone, then send it on.", 14, C.dim)
@@ -99,6 +111,30 @@ fun SharePanel() {
                 }
             }
         }
+    }
+}
+
+/** The name and face your friends see. */
+@Composable
+private fun ShownAs(driver: Driver) {
+    val photo by ShareRepo.photo.collectAsStateWithLifecycle()
+    var typed by remember(driver.id) { mutableStateOf(if (driver.name == "Owner") "" else driver.name) }
+    val scope = rememberCoroutineScope()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch { ShareRepo.setPhoto(driver.id, uri) }
+    }
+    LaunchedEffect(driver.id) { ShareRepo.loadPhoto(driver.id) }
+    val face = remember(photo) {
+        photo?.let { runCatching { Base64.decode(it, Base64.NO_WRAP).let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }.asImageBitmap() }.getOrNull() }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (face != null) Image(face, "Your photo", Modifier.size(50.dp).clip(CircleShape))
+        Input(typed, "Your name", Modifier.weight(1f)) {
+            typed = it
+            if (it.isNotBlank()) Drivers.change(driver.copy(name = it.trim().take(20)))
+        }
+        Btn(if (face == null) "Add photo" else "Change", height = 50.dp) { runCatching { pick.launch("image/*") } }
+        if (face != null) Btn("Remove", height = 50.dp) { ShareRepo.removePhoto(driver.id) }
     }
 }
 
