@@ -117,6 +117,8 @@ internal object BrandLogos {
             PropertyFactory.iconImage(Expression.raw(icon.toString())),
             PropertyFactory.iconAnchor("bottom"),
             PropertyFactory.iconPadding(2f),
+            // The name under the dot must still show
+            PropertyFactory.iconIgnorePlacement(true),
         ))
     }
 }
