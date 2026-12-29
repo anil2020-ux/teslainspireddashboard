@@ -1,8 +1,7 @@
 'use strict';
 // The link is  .../#<link id>.<key>. The key stays in this browser: everything personal is
 // encrypted with it, so the server only ever holds scrambled text.
-const API = 'https://fwzejwrwxhobpalnaisw.supabase.co/rest/v1/rpc/';
-const PUBLIC_KEY = 'sb_publishable_8wQT12gFDOvNyIoWmGvBkw_RzD2fnZ-';   // meant to be public
+const API = 'https://driveos-live-share.acharyanil2018.workers.dev/rpc/';
 
 const $ = id => document.getElementById(id);
 const [linkId, secret] = location.hash.slice(1).split('.');
@@ -27,7 +26,7 @@ async function seal(value) {
 }
 async function call(name, args) {
   const stop = new AbortController(); setTimeout(() => stop.abort(), 12000);
-  const r = await fetch(API + name, { signal: stop.signal, method: 'POST', headers: { apikey: PUBLIC_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+  const r = await fetch(API + name, { signal: stop.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const body = await r.text();
   return body ? JSON.parse(body) : null;

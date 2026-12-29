@@ -26,8 +26,7 @@ import org.json.JSONObject
  * with a key that exists only in the link, so the relay can't read where the car is.
  */
 object ShareRepo {
-    private const val API = "https://fwzejwrwxhobpalnaisw.supabase.co/rest/v1/rpc/"
-    private const val PUBLIC_KEY = "sb_publishable_8wQT12gFDOvNyIoWmGvBkw_RzD2fnZ-"   // meant to be public
+    private const val API = "https://driveos-live-share.acharyanil2018.workers.dev/rpc/"
     private const val PAGE = "https://anil2020-ux.github.io/teslainspireddashboard/"
     private const val DRIVE_GAP_MS = 10 * 60_000L
     private const val B64 = Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
@@ -117,7 +116,6 @@ object ShareRepo {
             c.connectTimeout = 8_000
             c.readTimeout = 8_000
             c.doOutput = true
-            c.setRequestProperty("apikey", PUBLIC_KEY)
             c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
