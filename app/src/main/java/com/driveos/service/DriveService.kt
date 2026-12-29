@@ -79,6 +79,8 @@ class DriveService : Service(), LocationListener {
         registerWakeWatch()
         registerPowerWatch()
         scope.launch { RouteWeather.monitor() }
+        ShareRepo.init(this)
+        scope.launch { ShareRepo.run() }
         scope.launch {
             while (isActive) {
                 if (NavRepo.nav.value != null || NavRepo.preview.value != null) {

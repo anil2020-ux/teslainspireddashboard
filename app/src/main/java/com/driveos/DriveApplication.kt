@@ -8,6 +8,7 @@ class DriveApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         com.driveos.service.AddressLookup.init(this)
+        com.driveos.service.ShareRepo.init(this)
         Prefs.init(this)
         TripsRepo.init(this)
         com.driveos.data.DriveJournal.init(this)

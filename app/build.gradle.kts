@@ -70,6 +70,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
+    implementation("com.google.zxing:core:3.5.3")   // the QR code for a live share link
+
     // Map rendering (open source, no API key)
     implementation((findProperty("mapLib") as String?) ?: "org.maplibre.gl:android-sdk-opengl:12.3.1")
 }

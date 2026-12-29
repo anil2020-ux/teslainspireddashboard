@@ -119,6 +119,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     val preview by NavRepo.preview.collectAsStateWithLifecycle()
     var placed by remember { mutableStateOf(false) }
     var parkedPx by remember { mutableStateOf<Offset?>(null) }
+    var peoplePx by remember { mutableStateOf<List<Pair<String, Offset>>>(emptyList()) }
     val lastBearing = remember { floatArrayOf(0f) }
     val lastFixTime = remember { longArrayOf(0L) }
 
@@ -160,6 +161,13 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         MapUi.markerRotation.value =
             if (following && (com.driveos.data.Prefs.settings.value.headingUp || NavRepo.nav.value != null)) 0f
             else lastBearing[0] - cam.bearing.toFloat()
+        val seen = com.driveos.service.ShareRepo.status.value
+        peoplePx = com.driveos.service.ShareRepo.links.value.mapNotNull { link ->
+            val s = seen[link.id]?.takeUnless { link.off } ?: return@mapNotNull null
+            val lat = s.lat ?: return@mapNotNull null
+            val lon = s.lon ?: return@mapNotNull null
+            m.projection.toScreenLocation(LatLng(lat, lon)).let { link.name to Offset(it.x, it.y) }
+        }
         parkedPx = CarFeaturesRepo.parked.value?.let { spot ->
             val away = FloatArray(1)
             android.location.Location.distanceBetween(f.lat, f.lon, spot.lat, spot.lon, away)
@@ -569,6 +577,24 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         updateMarker(m)
     }
 
+    val viewers by com.driveos.service.ShareRepo.status.collectAsStateWithLifecycle()
+    LaunchedEffect(map, viewers) { map?.let { updateMarker(it) } }
+    // Show a viewer and the car together
+    val focus by com.driveos.service.ShareRepo.focus.collectAsStateWithLifecycle()
+    LaunchedEffect(map, focus) {
+        val m = map ?: return@LaunchedEffect
+        val (lat, lon) = focus ?: return@LaunchedEffect
+        val car = DriveState.fix.value
+        fun px(v: Int) = with(density) { v.dp.roundToPx() }
+        val away = FloatArray(1)
+        if (car != null) android.location.Location.distanceBetween(car.lat, car.lon, lat, lon, away)
+        m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(m.cameraPosition).tilt(0.0).bearing(0.0).padding(0.0, 0.0, 0.0, 0.0).build()))
+        if (car == null || away[0] < 80f) m.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), 16.0), 800)
+        else m.easeCamera(CameraUpdateFactory.newLatLngBounds(org.maplibre.android.geometry.LatLngBounds.Builder()
+            .include(LatLng(lat, lon)).include(LatLng(car.lat, car.lon)).build(), px(200), px(170), px(500), px(160)), 800)
+        com.driveos.service.ShareRepo.focus.value = null
+    }
+
     // Come back to the car after 20 s if you panned away while driving
     LaunchedEffect(follow) {
         while (!follow) {
@@ -609,6 +635,15 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                     .size(box)
                     .rotate(rot),
             )
+        }
+        if (!(eye && eyeReady)) peoplePx.forEach { (who, at) ->
+            androidx.compose.foundation.layout.Column(
+                Modifier.offset { IntOffset((at.x - 40.dp.toPx()).roundToInt(), (at.y - 34.dp.toPx()).roundToInt()) }.size(80.dp, 60.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            ) {
+                Icon(Ic.person, who, tint = LocalAccent.current, modifier = Modifier.size(34.dp))
+                T(who, 13, maxLines = 1)
+            }
         }
         parkedPx?.takeUnless { eye && eyeReady }?.let { parked ->
             Icon(Ic.pin, "Parked car", tint = LocalAccent.current, modifier = Modifier.offset { IntOffset((parked.x - 16.dp.toPx()).roundToInt(), (parked.y - 32.dp.toPx()).roundToInt()) }.size(32.dp))

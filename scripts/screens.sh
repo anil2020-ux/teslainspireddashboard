@@ -49,6 +49,9 @@ LAT=$(awk "BEGIN{print 30.2672+0.012}")
 PARK=$!
 sleep 6
 tapDesc "Show the map"; sleep 2; shot map-only; tapDesc "Driver.{1,6}s view"; sleep 8; shot driver-parked
+# Live share: make a link, show its code, and let the relay hear from the car
+tapDesc "Share my drive"; sleep 1; shot share-empty; tapText "Who is it for."; adb shell input text Sam; tapText "Create link"
+adb shell input keyevent 4; sleep 7; shot share-link; tapText "Show code"; sleep 2; shot share-code; tapText "Done"; tapDesc "Map only"
 # Down Congress Avenue, to see the driver view on a real street
 pkill -f "emu geo fix" || true
 ( for i in $(seq 0 60); do adb emu geo fix $(awk "BEGIN{printf \"%.6f %.6f\", -97.7445+$i*0.000052, 30.2640+$i*0.000144}") 150 9 30 >/dev/null; sleep 1; done ) &

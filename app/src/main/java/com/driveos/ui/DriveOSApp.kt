@@ -95,6 +95,7 @@ enum class Screen(val label: String, val icon: ImageVector) {
     TRIPS("Trips", Ic.trips),
     MAP("Map only", Ic.map),
     PHONE("Phone", Ic.phone),
+    SHARE("Share my drive", Ic.share),
     MUSIC("Music", Ic.music),
     PROJECTION("Android Auto and CarPlay", Ic.projection),
     CONNECT("Bluetooth and Wi-Fi", Ic.bluetooth),
@@ -253,6 +254,7 @@ private fun Home(s: AppSettings) {
                             } else when (p) {
                                 Screen.TRIPS -> TripsPanel(s)
                                 Screen.PHONE -> PhonePanel()
+                                Screen.SHARE -> SharePanel()
                                 Screen.PROJECTION -> ProjectionPanel(s)
                                 Screen.CONNECT -> ConnectPanel()
                                 Screen.SEARCH -> NavPanel(s, onStarted = { screen = Screen.MAP }, onMusic = { screen = Screen.MUSIC })
@@ -288,6 +290,7 @@ private fun Home(s: AppSettings) {
         LaunchedEffect(dial) { if (dial != null) screen = Screen.PHONE }
 
         if (askLimit) LimitPicker(s) { askLimit = false }
+        if (call == null) ShareRequest(Modifier.align(Alignment.TopCenter).padding(top = 70.dp))
 
         AnimatedVisibility(asking && call == null, enter = fadeIn(tween(200)), exit = fadeOut(tween(350))) { DriverPicker() }
 

@@ -154,6 +154,7 @@ object Ic {
     val person = line("person", "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0")
     val key = line("key", "M3 15a5 5 0 1 0 10 0a5 5 0 1 0-10 0M11.5 11.5L20 3M16 7l3 3")
     val info = line("info", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 11v5M12 8h0.01")
+    val share = line("share", "M6 12a3 3 0 1 0 0.1 0zM18 6a3 3 0 1 0 0.1 0zM18 18a3 3 0 1 0 0.1 0zM8.6 10.6l6.8-3.4M8.6 13.4l6.8 3.4")
     val check = line("check", "M5 12l5 5l9-10")
     val pin = line("pin", "M9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z")
     val wifi = line("wifi", "M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h0.01")
