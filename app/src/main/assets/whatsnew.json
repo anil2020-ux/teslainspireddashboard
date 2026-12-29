@@ -3,7 +3,9 @@
     "code": 27,
     "name": "0.10.7",
     "features": [
-      "Trip facts can be retold by AI in a new way each time (add your Claude API key in Settings)"
+      "Trip facts can be retold by Claude, ChatGPT, DeepSeek or Gemini with your own key",
+      "Bigger volume control with a bar you can tap or slide",
+      "Screen sleeps again if a tablet lights up when unplugged, plus a Test sleep button"
     ]
   },
   {

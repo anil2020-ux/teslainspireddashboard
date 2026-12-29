@@ -259,6 +259,10 @@ class DriveService : Service(), LocationListener {
                     val moving = fix != null && System.currentTimeMillis() - fix.time < 5_000 && fix.mph > 8
                     if (moving || PhoneRepo.call.value != null) return
                     PowerScreen.sleep(applicationContext)
+                    // Some tablets light up again as the plug comes out, so once more if it's still out
+                    for (wait in longArrayOf(1_500, 4_000)) main.postDelayed({
+                        if (!ParkSense.charging(applicationContext)) PowerScreen.sleep(applicationContext)
+                    }, wait)
                     main.postDelayed(gpsRest, 60_000)
                 }
             }

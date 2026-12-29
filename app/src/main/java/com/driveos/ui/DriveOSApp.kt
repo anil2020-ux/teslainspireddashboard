@@ -31,6 +31,10 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -587,12 +591,41 @@ private fun Dock(current: Screen, modifier: Modifier, onPick: (Screen) -> Unit) 
             ) { onPick(sc) }
         }
         Spacer(Modifier.weight(1f))
-        Btn("−", Modifier.size(56.dp), Color.Transparent) { step(AudioManager.ADJUST_LOWER) }
-        Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            T("Volume", 12, C.dim)
-            T("$vol", 16)
+        VolumePill(vol, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1), ::step) { level ->
+            try { audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0) } catch (_: SecurityException) {}
+            vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         }
-        Btn("+", Modifier.size(56.dp), Color.Transparent) { step(AudioManager.ADJUST_RAISE) }
+    }
+}
+
+/** Big round buttons either side of a bar you can tap or slide. */
+@Composable
+private fun VolumePill(vol: Int, max: Int, step: (Int) -> Unit, set: (Int) -> Unit) {
+    val accent = LocalAccent.current
+    val change by rememberUpdatedState(set)
+    Row(
+        Modifier.height(68.dp).clip(RoundedCornerShape(34.dp)).background(Color(0xFF1B1E23))
+            .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(34.dp)).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Btn("−", Modifier.size(60.dp), Color.Transparent) { step(AudioManager.ADJUST_LOWER) }
+        Column(
+            Modifier.width(170.dp).fillMaxHeight()
+                .pointerInput(max) { detectTapGestures { change((it.x / size.width * max).roundToInt().coerceIn(0, max)) } }
+                .pointerInput(max) {
+                    detectHorizontalDragGestures { p, _ -> change((p.position.x / size.width * max).roundToInt().coerceIn(0, max)) }
+                },
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                T("Volume", 13, C.dim)
+                T("${vol * 100 / max}%", 15, C.text, FontWeight.SemiBold)
+            }
+            Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x2EFFFFFF))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((vol.toFloat() / max).coerceIn(0f, 1f)).background(accent))
+            }
+        }
+        Btn("+", Modifier.size(60.dp), Color.Transparent) { step(AudioManager.ADJUST_RAISE) }
     }
 }
 

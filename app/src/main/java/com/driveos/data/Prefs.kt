@@ -45,7 +45,11 @@ data class AppSettings(
     val mapZoom: Float = 0f,          // set with the + and - buttons on the map
     val traffic: Boolean = false,
     val tomtomKey: String = "",
-    val aiKey: String = "",             // Claude API key, for the trip storyteller
+    val aiProvider: String = "Claude",  // who retells trip facts: Claude, ChatGPT, DeepSeek or Gemini
+    val aiKey: String = "",             // one API key each, so switching keeps them
+    val openaiKey: String = "",
+    val deepseekKey: String = "",
+    val geminiKey: String = "",
 
     // Vehicle
     val vehicleName: String = "2013 Toyota Corolla",
@@ -170,6 +174,10 @@ object Prefs {
             traffic = me.getBoolean("traffic", !sp.getString("tomtomKey", "").isNullOrBlank()),
             tomtomKey = sp.getString("tomtomKey", d.tomtomKey) ?: d.tomtomKey,
             aiKey = sp.getString("aiKey", d.aiKey) ?: d.aiKey,
+            aiProvider = sp.getString("aiProvider", d.aiProvider) ?: d.aiProvider,
+            openaiKey = sp.getString("openaiKey", "").orEmpty(),
+            deepseekKey = sp.getString("deepseekKey", "").orEmpty(),
+            geminiKey = sp.getString("geminiKey", "").orEmpty(),
             vehicleName = sp.getString("vehicleName", d.vehicleName) ?: d.vehicleName,
             tankGal = sp.getFloat("tankGal", d.tankGal),
             mpg = sp.getFloat("mpg", d.mpg),
@@ -243,7 +251,8 @@ object Prefs {
         // Belongs to the car, shared by every driver
         sp.edit()
             .putString("tomtomKey", s.tomtomKey)
-            .putString("aiKey", s.aiKey)
+            .putString("aiKey", s.aiKey).putString("aiProvider", s.aiProvider)
+            .putString("openaiKey", s.openaiKey).putString("deepseekKey", s.deepseekKey).putString("geminiKey", s.geminiKey)
             .putString("vehicleName", s.vehicleName)
             .putFloat("tankGal", s.tankGal)
             .putFloat("mpg", s.mpg)

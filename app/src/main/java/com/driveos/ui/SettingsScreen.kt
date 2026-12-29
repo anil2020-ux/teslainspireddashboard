@@ -276,8 +276,23 @@ private fun MapTab(s: AppSettings) {
     SettingRow("Arrival times", if (s.tomtomKey.isBlank()) "Without a TomTom key these are estimates with no traffic" else tomtom) {}
     val story by Storyteller.status.collectAsStateWithLifecycle()
     SettingRow("AI trip storyteller", story) {}
-    Field("Claude API key (paid, from platform.claude.com)", s.aiKey, Modifier.padding(vertical = 14.dp)) { v ->
-        Prefs.update { it.copy(aiKey = v.trim()) }
+    SettingRow("Storyteller AI", "Uses your own key for the one you pick. They may charge for it.") {
+        Pills(listOf("Claude" to "Claude", "ChatGPT" to "ChatGPT", "DeepSeek" to "DeepSeek", "Gemini" to "Gemini"), s.aiProvider) { v ->
+            Prefs.update { it.copy(aiProvider = v) }
+        }
+    }
+    key(s.aiProvider) {
+        Field("${s.aiProvider} API key", Storyteller.keyFor(s), Modifier.padding(vertical = 14.dp)) { v ->
+            val k = v.trim()
+            Prefs.update {
+                when (it.aiProvider) {
+                    "ChatGPT" -> it.copy(openaiKey = k)
+                    "DeepSeek" -> it.copy(deepseekKey = k)
+                    "Gemini" -> it.copy(geminiKey = k)
+                    else -> it.copy(aiKey = k)
+                }
+            }
+        }
     }
     Field("TomTom API key (free at developer.tomtom.com)", s.tomtomKey, Modifier.padding(vertical = 14.dp)) { v ->
         Prefs.update { it.copy(tomtomKey = v, traffic = v.isNotBlank()) }
@@ -300,6 +315,7 @@ private fun DisplayTab(s: AppSettings) {
                 while (true) { value = !PowerScreen.canSleep(context) || !PowerScreen.canOpen(context); delay(1000) }
             }
             if (s.screenWithPower && missing) Btn("Finish setup", height = 44.dp) { PowerScreen.askToAllow(context) }
+            if (s.screenWithPower && !missing) Btn("Test sleep", height = 44.dp) { PowerScreen.sleep(context) }
             Toggle(s.screenWithPower, "Screen follows car power") { on ->
                 Prefs.update { it.copy(screenWithPower = on) }
                 if (on) PowerScreen.askToAllow(context)
