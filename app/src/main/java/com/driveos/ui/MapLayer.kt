@@ -15,6 +15,7 @@ import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.Bitmap
 import androidx.compose.runtime.mutableIntStateOf
+import com.driveos.service.SpeedLimitRepo
 import com.driveos.service.DayNight
 import com.driveos.service.RoadSnap
 import com.driveos.service.SmartZoom
@@ -223,6 +224,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             style.addImage("crossing", railCrossing(density.density))
             // Above street names, so a name never hides the blue line. City names stay on top.
             val top = style.layers.firstOrNull { it.id == "water-name" }?.id
+            addLaneLayers(style, top, night)
             listOf(
                 // The choices not picked, in grey under the picked one
                 LineLayer("alt-line", "alt").withProperties(
@@ -324,6 +326,12 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         src.setGeoJson(FeatureCollection.fromFeatures(visible.asReversed().map { sign ->
             Feature.fromGeometry(Point.fromLngLat(sign.lon, sign.lat)).apply { addStringProperty("kind", sign.kind) }
         }))
+    }
+
+    val lanes by SpeedLimitRepo.laneRoads.collectAsStateWithLifecycle()
+    LaunchedEffect(map, styled, lanes) {
+        val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("lanes") ?: return@LaunchedEffect
+        src.setGeoJson(laneFeatures(lanes))
     }
 
     val signs by DriveState.roadSigns.collectAsStateWithLifecycle()

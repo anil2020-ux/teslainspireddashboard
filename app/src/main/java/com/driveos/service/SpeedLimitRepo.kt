@@ -25,6 +25,10 @@ import kotlin.math.sqrt
 object SpeedLimitRepo {
     private class Way(val id: Long, val name: String?, val mph: Int?, val oneway: Boolean, val pts: DoubleArray)
 
+    /** A road whose lane count the map knows. [backward] is how many of them run against the line. */
+    class LaneRoad(val pts: DoubleArray, val lanes: Int, val backward: Int, val oneway: Boolean)
+    val laneRoads = kotlinx.coroutines.flow.MutableStateFlow<List<LaneRoad>>(emptyList())
+
     @Volatile private var schoolRoads: Set<Long> = emptySet()
     val incidentSigns = kotlinx.coroutines.flow.MutableStateFlow<List<RoadSign>>(emptyList())
     val schoolZone = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -137,6 +141,7 @@ object SpeedLimitRepo {
             val signs = ArrayList<RoadSign>()
             val incidents = mutableListOf<RoadSign>()
             val schools = mutableSetOf<Long>()
+            val marked = ArrayList<LaneRoad>()
             for (i in 0 until els.length()) {
                 val e = els.getJSONObject(i)
                 if (e.optString("type") == "node") {
@@ -169,6 +174,14 @@ object SpeedLimitRepo {
                     val p = geom.getJSONObject(j)
                     pts[j * 2] = p.getDouble("lat"); pts[j * 2 + 1] = p.getDouble("lon")
                 }
+                val lanes = tags?.optString("lanes")?.toIntOrNull()
+                if (lanes != null && lanes in 2..8) {
+                    val oneway = tags.optString("oneway") == "yes" || tags.optString("highway") == "motorway"
+                    val forward = tags.optString("lanes:forward").toIntOrNull()
+                    val backward = tags.optString("lanes:backward").toIntOrNull()
+                        ?: forward?.let { lanes - it } ?: (lanes / 2)
+                    marked += LaneRoad(pts, lanes, if (oneway) 0 else backward.coerceIn(0, lanes), oneway)
+                }
                 out += Way(
                     id = e.getLong("id"),
                     name = tags?.optString("name")?.takeIf { it.isNotBlank() } ?: tags?.optString("ref")?.takeIf { it.isNotBlank() },
@@ -179,6 +192,7 @@ object SpeedLimitRepo {
             }
             incidentSigns.value = incidents
             schoolRoads = schools
+            laneRoads.value = marked
             DriveState.roadSigns.value = signs
             return out
         } finally {

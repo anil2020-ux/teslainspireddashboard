@@ -1,5 +1,12 @@
 [
   {
+    "code": 29,
+    "name": "0.10.9",
+    "features": [
+      "Lane lines on the map when zoomed in, where OpenStreetMap knows the lane count"
+    ]
+  },
+  {
     "code": 28,
     "name": "0.10.8",
     "features": [
