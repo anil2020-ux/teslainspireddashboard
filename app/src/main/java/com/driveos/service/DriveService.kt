@@ -249,15 +249,21 @@ class DriveService : Service(), LocationListener {
     private fun registerPowerWatch() {
         val r = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (!Prefs.settings.value.screenWithPower) return
+                val s = Prefs.settings.value
                 if (intent.action == Intent.ACTION_POWER_CONNECTED) {
-                    wakeGps()
-                    PowerScreen.wake(applicationContext)
+                    if (s.screenWithPower) {
+                        wakeGps()
+                        PowerScreen.wake(applicationContext)
+                    }
+                    if (s.musicWithPower) startMusic()
                 } else {
-                    // A plug that shakes loose on the road must not black out the map
+                    main.removeCallbacks(music)
+                    // A plug that shakes loose on the road must not black out the map or cut the song
                     val fix = DriveState.fix.value
                     val moving = fix != null && System.currentTimeMillis() - fix.time < 5_000 && fix.mph > 8
                     if (moving || PhoneRepo.call.value != null) return
+                    if (s.musicWithPower) MediaRepo.pause()
+                    if (!s.screenWithPower) return
                     PowerScreen.sleep(applicationContext)
                     // Some tablets light up again as the plug comes out, so once more if it's still out
                     for (wait in longArrayOf(1_500, 4_000)) main.postDelayed({
@@ -270,6 +276,29 @@ class DriveService : Service(), LocationListener {
         val f = IntentFilter().apply { addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED) }
         ContextCompat.registerReceiver(this, r, f, ContextCompat.RECEIVER_EXPORTED)
         powerReceiver = r
+        // The tablet itself was just switched on by the car
+        if (Prefs.settings.value.musicWithPower && SystemClock.elapsedRealtime() < 3 * 60_000 &&
+            ParkSense.charging(applicationContext)) startMusic()
+    }
+
+    private var musicTries = 0
+    private val music: Runnable = object : Runnable {
+        override fun run() {
+            if (PhoneRepo.call.value != null || !ParkSense.charging(applicationContext)) return
+            MediaRepo.start(applicationContext)
+            if (MediaRepo.nowPlaying.value?.playing == true) return
+            MediaRepo.play()
+            // The music app can take a while to wake up
+            if (++musicTries < 4) main.postDelayed(this, 4_000)
+        }
+    }
+
+    private fun startMusic() {
+        if (Prefs.settings.value.musicSource != "Phone" && BitChordBridge.isInstalled(applicationContext))
+            BitChordLibrary.connect(applicationContext)
+        musicTries = 0
+        main.removeCallbacks(music)
+        main.postDelayed(music, 2_500)
     }
 
     /** When a phone connects, optionally pull DriveOS back if Android Auto/CarPlay opened by itself. */

@@ -308,6 +308,9 @@ private fun DisplayTab(s: AppSettings) {
     SettingRow("Status icons in top bar", "Phone, GPS and internet. Clock and weather always show.") {
         Toggle(s.statusIcons, "Status icons") { on -> Prefs.update { it.copy(statusIcons = on) } }
     }
+    SettingRow("Music follows car power", "Plays when the charger turns on, pauses when it stops.") {
+        Toggle(s.musicWithPower, "Music follows car power") { on -> Prefs.update { it.copy(musicWithPower = on) } }
+    }
     SettingRow("Screen follows car power", "On when the charger turns on, off when it stops. Allow the Android prompt, and set screen lock to None.") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // Checked again each second, so the button goes once Android says yes

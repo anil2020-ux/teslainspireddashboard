@@ -1,5 +1,7 @@
 package com.driveos.ui
 
+import androidx.compose.ui.unit.min
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.driveos.service.NowPlaying
 import androidx.activity.compose.BackHandler
 import android.content.ContentValues
@@ -160,103 +162,85 @@ fun MusicPanel(expanded: Boolean, toggle: () -> Unit, onConnect: () -> Unit) {
         QueueView(n, base) { showQueue = false }
         return
     }
-    Box(Modifier.fillMaxSize().background(base).tap("Resize player", onClick = toggle)) {
-        if (expanded) {
-            Box(Modifier.padding(26.dp).size(510.dp).clip(RoundedCornerShape(24.dp))
-                .background(C.tile), contentAlignment = Alignment.Center) {
-                if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else Glyph(Ic.music, 156.dp, LocalAccent.current)
-            }
-        } else if (art != null) {
-            Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxWidth().height(400.dp), contentScale = ContentScale.Crop)
-        } else {
-            Box(
-                Modifier.fillMaxWidth().height(330.dp)
-                    .background(Brush.verticalGradient(listOf(LocalAccent.current.copy(alpha = 0.35f), Color.Transparent))),
-                contentAlignment = Alignment.Center,
-            ) { Glyph(Ic.music, 88.dp, Color(0xB3FFFFFF)) }
+    var lyrics by rememberSaveable { mutableStateOf(true) }
+    val search: (() -> Unit)? = if (!moving && bitChord && !phone) ({ browsing = true }) else null
+    val song = @Composable { big: Boolean ->
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (big) Alignment.Start else Alignment.CenterHorizontally) {
+            T(n?.title ?: "Nothing playing", if (big) 34 else 24, weight = FontWeight.Bold, maxLines = 1)
+            T(n?.artist ?: when {
+                n != null -> " "
+                phone -> "Connect your phone over Bluetooth, then press play on it"
+                bitChord && !moving -> "Tap the magnifier to pick a song"
+                else -> "Start music in any app"
+            }, if (big) 19 else 16, Color(0xCCFFFFFF), maxLines = 1)
         }
-        if (!expanded) Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0f to Color.Transparent, 0.32f to base.copy(alpha = 0.05f), 0.6f to base.copy(alpha = 0.93f), 0.7f to base),
-            ),
-        )
-        val content = Modifier.padding(start = if (expanded) 552.dp else 0.dp)
-        Column(content.align(Alignment.TopCenter).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.clip(CircleShape).background(Color(0xB20B1016))) {
-                Tabs(listOf("This device", "Phone"), if (phone) 1 else 0) {
-                    MediaRepo.switchSource(context.applicationContext, if (it == 1) "Phone" else "BitChord")
-                }
-            }
-            if (!moving && bitChord && !phone) Row(
-                Modifier.fillMaxWidth().tap("Search for music") { browsing = true }
-                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC0B1016)).padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Glyph(Ic.search, 20.dp, C.text)
-                T("Search songs or artists", 16, C.dim)
-            }
-        }
-        Column(
-            content.fillMaxSize().padding(horizontal = 26.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
+    }
+    val upNext = @Composable {
+        // One quiet line: the next song. Tap for the rest.
+        val next = n?.queue?.firstOrNull()
+        if (!moving && n != null && n.queue.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().tap("Show up next") { showQueue = true }
+                .clip(RoundedCornerShape(18.dp)).background(Color(0x1FFFFFFF)).padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column {
-                T(n?.title ?: "Nothing playing", if (expanded) 36 else 26, weight = FontWeight.SemiBold, maxLines = 1)
-                T(n?.artist ?: when {
-                    n != null -> " "
-                    phone -> "Connect your phone over Bluetooth, then press play on it"
-                    bitChord && !moving -> "Search above to pick a song"
-                    else -> "Start music in any app"
-                }, 16, Color(0xD9FFFFFF), maxLines = 1)
-            }
-            if (n != null && n.durationMs > 0) {
-                val pos = position.coerceIn(0, n.durationMs)
-                Column {
-                    // Tap anywhere on the line to jump there
-                    Box(
-                        Modifier.fillMaxWidth().height(28.dp).pointerInput(n.durationMs) {
-                            detectTapGestures { MediaRepo.seekTo((it.x / size.width * n.durationMs).toLong()) }
-                        },
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color(0x40FFFFFF)))
-                        Box(Modifier.fillMaxWidth(pos.toFloat() / n.durationMs).height(5.dp).clip(CircleShape).background(Color.White))
+            T("Up next", 13, C.dim, FontWeight.SemiBold)
+            T(next?.title ?: "", 15, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+            T("${n.queue.size}", 13, C.dim)
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        PlayerBackdrop(art, base)
+        Column(Modifier.fillMaxSize().padding(if (expanded) 22.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(if (expanded) Modifier.width(320.dp) else Modifier.weight(1f)) {
+                    Tabs(listOf("This device", "Phone"), if (phone) 1 else 0) {
+                        MediaRepo.switchSource(context.applicationContext, if (it == 1) "Phone" else "BitChord")
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        T(mmss(pos), 13, Color(0xD9FFFFFF)); T(mmss(n.durationMs), 13, Color(0xD9FFFFFF))
+                }
+                if (expanded) Spacer(Modifier.weight(1f))
+                if (expanded && !moving && n != null) Btn(
+                    "Lyrics", background = if (lyrics) LocalAccent.current else Color(0x1FFFFFFF),
+                    color = if (lyrics) C.onAccent else C.text, height = 50.dp,
+                ) { lyrics = !lyrics }
+                if (search != null) IconBtn(Ic.search, "Search for music", size = 50.dp, background = Color(0x1FFFFFFF)) { search() }
+                IconBtn(if (expanded) Ic.shrink else Ic.expand, if (expanded) "Minimize" else "Full screen",
+                    size = 50.dp, background = Color(0x1FFFFFFF)) { toggle() }
+            }
+            if (!expanded) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    BigCover(art, min(maxHeight - 8.dp, maxWidth - 40.dp))
+                }
+                song(false)
+                if (n != null) SongProgress(n, position)
+                Transport(n?.playing == true)
+                upNext()
+                if (!moving && phone && n == null) Btn("Bluetooth", Modifier.fillMaxWidth(), height = 46.dp) { onConnect() }
+            } else if (lyrics && !moving && n != null) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+                    Column(Modifier.width(380.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            BigCover(art, min(maxHeight - 8.dp, maxWidth))
+                        }
+                        song(false)
+                        SongProgress(n, position)
+                        Transport(n.playing)
+                    }
+                    LyricsPane(n, position, Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp))
+                }
+            } else {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+                    BoxWithConstraints(Modifier.width(480.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        BigCover(art, min(maxHeight - 16.dp, maxWidth))
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
+                        song(true)
+                        if (n != null) SongProgress(n, position)
+                        Transport(n?.playing == true)
+                        upNext()
                     }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconBtn(Ic.prev, "Previous track", size = 68.dp, iconSize = 32.dp, corner = 34.dp) { MediaRepo.previous() }
-                IconBtn(
-                    if (n?.playing == true) Ic.pause else Ic.play, if (n?.playing == true) "Pause" else "Play",
-                    size = 84.dp, iconSize = 36.dp, background = Color.White, tint = C.dock, corner = 42.dp,
-                ) { MediaRepo.playPause() }
-                IconBtn(Ic.next, "Next track", size = 68.dp, iconSize = 32.dp, corner = 34.dp) { MediaRepo.next() }
-            }
-            // One quiet line: the next song. Tap for the rest.
-            val next = n?.queue?.firstOrNull()
-            if (!moving && n != null && n.queue.isNotEmpty()) Row(
-                Modifier.fillMaxWidth().tap("Show up next") { showQueue = true }
-                    .clip(RoundedCornerShape(18.dp)).background(C.tile).padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                T("Up next", 13, C.dim, FontWeight.SemiBold)
-                T(next?.title ?: "", 15, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
-                T("${n.queue.size}", 13, C.dim)
-            }
-            if (!moving && phone && n == null) Btn("Bluetooth", Modifier.fillMaxWidth(), height = 46.dp) { onConnect() }
         }
-        Btn(if (expanded) "Minimize" else "Full screen",
-            Modifier.align(if (expanded) Alignment.TopStart else Alignment.TopEnd)
-                .padding(start = 40.dp, top = if (expanded) 40.dp else 142.dp, end = 16.dp),
-            background = Color(0xDD101318), height = 50.dp, onClick = toggle)
     }
 }
 
@@ -311,7 +295,7 @@ private fun ambient(art: Bitmap?): Color {
     } catch (_: Exception) { dark }
 }
 
-private fun mmss(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
+internal fun mmss(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
 
 // ---------------------------------------------------------------- Apps
 

@@ -164,6 +164,15 @@ object MediaRepo {
         if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play()
     }
 
+    /** Unlike the play button, these never flip the other way. */
+    fun play() {
+        val c = controller
+        if (c == null) { if (Prefs.settings.value.musicSource != "Phone") BitChordLibrary.resume(); return }
+        if (c.playbackState?.state != PlaybackState.STATE_PLAYING) c.transportControls.play()
+    }
+
+    fun pause() { controller?.transportControls?.pause() }
+
     fun seekTo(ms: Long) { controller?.transportControls?.seekTo(ms) }
     fun next() { controller?.transportControls?.skipToNext() }
     fun previous() { controller?.transportControls?.skipToPrevious() }

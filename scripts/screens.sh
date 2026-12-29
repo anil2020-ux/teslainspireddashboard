@@ -22,6 +22,7 @@ lt 520 330; shot tapped
 tapText() { read X Y < <(adb exec-out uiautomator dump /dev/tty 2>/dev/null | python3 -c "
 import re,sys
 m=re.search(r'text=\"$1\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(0,0)"); echo "$1 at $X $Y" >> shots/taps.txt; tap $X $Y; }
+rt 55 103; shot music-full; tapText "Lyrics"; shot music-plain; rt 63 111
 dt 730 40; tapText "Vehicle"; shot vehicle
 tapText "Edit gas"; shot fuel
 tapText "Full"; tapText "Save"; shot gas-saved

@@ -65,6 +65,7 @@ data class AppSettings(
     val showRange: Boolean = true,      // miles left on the dashboard
     val showMpg: Boolean = true,        // the car's mpg on the dashboard
     val screenWithPower: Boolean = false, // screen on and off with the car charger
+    val musicWithPower: Boolean = true,   // music starts and stops with the car charger
     val alertsOnly: Boolean = false,    // speak warnings but not each turn
     val showOdo: Boolean = true,        // the car's total miles on the dashboard
     val landmarks: Boolean = true,      // mark something easy to see at turns
@@ -193,6 +194,7 @@ object Prefs {
             showOdo = me.getBoolean("showOdo", d.showOdo),
             alertsOnly = me.getBoolean("alertsOnly", d.alertsOnly),
             screenWithPower = me.getBoolean("screenWithPower", d.screenWithPower),
+            musicWithPower = me.getBoolean("musicWithPower", d.musicWithPower),
             landmarks = me.getBoolean("landmarks", d.landmarks),
             tripFacts = me.getBoolean("tripFacts", d.tripFacts),
             calmHome = me.getBoolean("calmHome", d.calmHome),
@@ -246,6 +248,7 @@ object Prefs {
             .putBoolean("showMpg", s.showMpg)
             .putBoolean("showOdo", s.showOdo).putBoolean("alertsOnly", s.alertsOnly)
             .putBoolean("screenWithPower", s.screenWithPower)
+            .putBoolean("musicWithPower", s.musicWithPower)
             .putBoolean("landmarks", s.landmarks).putBoolean("tripFacts", s.tripFacts).putBoolean("calmHome", s.calmHome)
             .apply()
         // Belongs to the car, shared by every driver

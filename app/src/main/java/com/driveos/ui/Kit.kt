@@ -113,6 +113,8 @@ fun Modifier.tap(label: String? = null, role: Role = Role.Button, onClick: () ->
 
 /** Line icons drawn on a 24x24 grid. */
 object Ic {
+    val expand by lazy { line("expand", "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5") }
+    val shrink by lazy { line("shrink", "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5") }
     private fun line(name: String, d: String): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(
             pathData = addPathNodes(d),
