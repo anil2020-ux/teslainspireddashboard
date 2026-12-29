@@ -251,7 +251,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                 setFilter(Expression.all(
                     Expression.has("ref"),
                     Expression.match(Expression.get("network"), Expression.literal(false),
-                        Expression.stop("us-interstate", true), Expression.stop("us-highway", true), Expression.stop("us-state", true)),
+                        Expression.stop("us-interstate", true), Expression.stop("us-highway", true)),
                 ))
             }.withProperties(
                 PropertyFactory.symbolPlacement("line"), PropertyFactory.symbolSpacing(420f),
@@ -261,6 +261,21 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                 PropertyFactory.textSize(9.5f),
                 PropertyFactory.textColor(Expression.match(Expression.get("network"), Expression.color(0xFF000000.toInt()),
                     Expression.stop("us-interstate", Expression.color(0xFFFFFFFF.toInt())))),
+            ))
+            // State roads on their own layer: the sign, ink and number's place change with the state
+            style.addLayer(SymbolLayer("state-shields", "omt").apply {
+                sourceLayer = "transportation_name"
+                minZoom = 9f
+                setFilter(Expression.all(
+                    Expression.has("ref"),
+                    Expression.match(Expression.get("network"), Expression.literal(false), Expression.stop("us-state", true)),
+                ))
+            }.withProperties(
+                PropertyFactory.symbolPlacement("line"), PropertyFactory.symbolSpacing(420f),
+                PropertyFactory.iconImage("shield-us-state"),
+                PropertyFactory.iconRotationAlignment("viewport"), PropertyFactory.textRotationAlignment("viewport"),
+                PropertyFactory.textField(Expression.get("ref")), PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                PropertyFactory.textSize(9.5f), PropertyFactory.textColor(0xFF000000.toInt()),
             ))
             // Close in only. Signs that would sit on top of each other show once.
             style.addLayer(SymbolLayer("signs", "signs").withProperties(
@@ -286,6 +301,20 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             ))
             styled++
         }
+    }
+
+    val here by DriveState.stateCode.collectAsStateWithLifecycle()
+    LaunchedEffect(map, styled, here) {
+        val style = map?.style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
+        val layer = style.getLayer("state-shields") ?: return@LaunchedEffect
+        val badge = (27 * density.density).toInt().coerceAtLeast(27)
+        val sign = if (here == "TX") null else STATE_SIGNS[here]
+        val own = sign?.let { stateBitmap(context, here, "", badge) }
+        style.addImage("shield-us-state", own ?: shieldBitmap(ShieldKind.STATE, "", badge, here))
+        // Offsets are in text heights: the badge is 27 across and the number 9.5
+        val offset = if (own == null) arrayOf(0f, 0f)
+            else arrayOf((sign.left - sign.right) / 2 * 27f / 9.5f, (sign.top - sign.bottom) / 2 * 27f / 9.5f)
+        layer.setProperties(PropertyFactory.textOffset(offset), PropertyFactory.textColor((sign?.ink ?: 0xFF000000).toInt()))
     }
 
     val incidents by RoadIncidents.signs.collectAsStateWithLifecycle()

@@ -27,6 +27,7 @@ object DriveState {
     val gpsDelayMs = MutableStateFlow(0L)
     /** Stop signs and traffic lights around the car. */
     val roadSigns = MutableStateFlow<List<RoadSign>>(emptyList())
+    val stateCode = MutableStateFlow("TX")   // which state's road signs to draw
     val speedLimitMph = MutableStateFlow<Int?>(null)
     val roadName = MutableStateFlow<String?>(null)
     val wayId = MutableStateFlow<Long?>(null)

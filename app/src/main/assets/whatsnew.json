@@ -5,7 +5,8 @@
     "features": [
       "Music starts when the car turns on and pauses when it turns off",
       "New premium music screen, half and full",
-      "Lyrics in full screen while parked (from LRCLIB)"
+      "Lyrics in full screen while parked (from LRCLIB)",
+      "Road number signs for every state, on the map and turn card"
     ]
   },
   {

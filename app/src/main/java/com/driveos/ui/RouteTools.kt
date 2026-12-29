@@ -26,7 +26,8 @@ internal fun HighwaySign(step: NavStep) {
     val board = if (step.towns.isBlank()) Modifier else Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
         .background(Color(0xFF105042)).padding(horizontal = 12.dp, vertical = 8.dp)
     Column(board, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val road = roadNumber(step.shield)
+        val here by DriveState.stateCode.collectAsStateWithLifecycle()
+        val road = roadNumber(step.shield, here)
         if (step.exit.isNotBlank() || step.shield.isNotBlank()) Row(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

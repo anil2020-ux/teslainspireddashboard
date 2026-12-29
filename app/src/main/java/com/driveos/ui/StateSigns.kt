@@ -1,0 +1,62 @@
+package com.driveos.ui
+
+// Made from OpenStreetMap Americana's sign drawings and table (CC0), github.com/osm-americana/openstreetmap-americana
+
+internal enum class SignShape { IMAGE, RECT, OVAL, PILL, DIAMOND, TRAPEZOID, ESCUTCHEON, TRIANGLE }
+
+/** How one state's road sign looks. The pads are the parts of the sign the number must stay out of. */
+internal class StateSign(val shape: SignShape, val fill: Long, val ink: Long, val left: Float, val right: Float, val top: Float, val bottom: Float)
+
+internal val STATE_SIGNS: Map<String, StateSign> = mapOf(
+    "AK" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.275f, 0.075f, 0.075f, 0.450f),
+    "AL" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.150f, 0.150f, 0.150f, 0.300f),
+    "AR" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.150f, 0.200f, 0.200f, 0.250f),
+    "AZ" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.200f, 0.150f, 0.150f, 0.200f),
+    "CA" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFFFFFFFF, 0.200f, 0.200f, 0.300f, 0.200f),
+    "CO" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.475f, 0.100f),
+    "CT" to StateSign(SignShape.RECT, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "DC" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.500f, 0.200f),
+    "DE" to StateSign(SignShape.OVAL, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "FL" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.225f, 0.300f, 0.200f),
+    "GA" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.150f, 0.200f, 0.250f, 0.200f),
+    "HI" to StateSign(SignShape.TRIANGLE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "IA" to StateSign(SignShape.PILL, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "ID" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFFFFFFFF, 0.275f, 0.075f, 0.075f, 0.450f),
+    "IL" to StateSign(SignShape.RECT, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "IN" to StateSign(SignShape.RECT, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "KS" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.100f, 0.100f),
+    "KY" to StateSign(SignShape.PILL, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "LA" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.125f, 0.125f, 0.350f, 0.150f),
+    "MA" to StateSign(SignShape.RECT, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "MD" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.300f, 0.100f),
+    "ME" to StateSign(SignShape.RECT, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "MI" to StateSign(SignShape.DIAMOND, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "MN" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFFFFFFFF, 0.200f, 0.200f, 0.350f, 0.150f),
+    "MO" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.200f, 0.200f, 0.100f, 0.250f),
+    "MS" to StateSign(SignShape.OVAL, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "MT" to StateSign(SignShape.RECT, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "NC" to StateSign(SignShape.DIAMOND, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "ND" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.250f, 0.200f, 0.200f),
+    "NE" to StateSign(SignShape.TRAPEZOID, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "NH" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.200f, 0.100f, 0.200f, 0.250f),
+    "NJ" to StateSign(SignShape.OVAL, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "NM" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.250f, 0.250f, 0.250f, 0.250f),
+    "NV" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, -0.100f, -0.100f, 0.100f, 0.300f),
+    "NY" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.250f, 0.250f),
+    "OH" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.150f, 0.150f, 0.200f, 0.300f),
+    "OK" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.150f, 0.150f, 0.350f, 0.150f),
+    "OR" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.050f, 0.050f, 0.050f, 0.200f),
+    "PA" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.150f, 0.150f, 0.250f, 0.250f),
+    "RI" to StateSign(SignShape.RECT, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "SC" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF003F87, 0.100f, 0.100f, 0.300f, 0.150f),
+    "SD" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.150f, 0.150f, 0.250f),
+    "TN" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.100f, 0.350f),
+    "TX" to StateSign(SignShape.RECT, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "UT" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.200f, 0.200f, 0.300f, 0.250f),
+    "VA" to StateSign(SignShape.ESCUTCHEON, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "VT" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF006747, 0.150f, 0.150f, 0.250f, 0.100f),
+    "WA" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.150f, 0.100f, 0.300f),
+    "WI" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.150f, 0.150f, 0.150f, 0.300f),
+    "WV" to StateSign(SignShape.RECT, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "WY" to StateSign(SignShape.RECT, 0xFFFFCD00, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+)

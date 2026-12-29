@@ -180,6 +180,7 @@ class DriveService : Service(), LocationListener {
         Narrator.onFix(this, fix, scope)
         HomeDrive.onFix(this, fix)
         SpeedLimitRepo.onFix(fix, scope)
+        StateWatch.onFix(fix, scope)
         val settings = Prefs.settings.value
         if (settings.incidentSigns || settings.incidentSound || settings.closureDetours) {
             RoadIncidents.update(fix, settings.tomtomKey.trim(), scope)
