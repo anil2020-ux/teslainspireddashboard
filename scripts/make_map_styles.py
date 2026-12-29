@@ -3,27 +3,27 @@
 import json, os
 
 # The default: pure black, charcoal roads with a fine lighter edge so ramps and lanes stay apart
-BLACK = dict(bg="#000000", block="#030303", park="#08100B", water="#0A1016", bld="#121316",
+BLACK = dict(bg="#000000", block="#030303", park="#08100B", water="#0A1016", bld="#2B2F37",
              minor="#232428", major="#2C2E33", mway="#34363D", case="#000000", edge="#575B64", path="#141416", rail="#222326",
              text="#C9CDD3", dim="#858A92", halo="#000000", clean=True)
 
 # Neutral charcoal
 # The default: deep navy with clear slate roads
-MIDNIGHT = dict(bg="#1B3554", block="#1E3A5B", park="#17474F", water="#0E2A47", bld="#2A4668",
+MIDNIGHT = dict(bg="#1B3554", block="#1E3A5B", park="#17474F", water="#0E2A47", bld="#35598A",
              minor="#46608A", major="#6079A6", mway="#7E98C4", case="#132A45", path="#2B4A6E", rail="#2F4C6C",
              text="#F2F6FC", dim="#C3D2E8", halo="#10233B")
-GRAPHITE = dict(bg="#2A2D32", block="#2E3136", park="#2E3B34", water="#24384A", bld="#383C42",
+GRAPHITE = dict(bg="#2A2D32", block="#2E3136", park="#2E3B34", water="#24384A", bld="#4A505A",
              minor="#4B5057", major="#6C737D", mway="#8D95A1", case="#212328", path="#3A3E44", rail="#3E4249",
              text="#F0F2F4", dim="#B4BAC2", halo="#24262A", quiet=True)
-OCEAN = dict(bg="#151B24", block="#19212B", park="#17302B", water="#10314D", bld="#263140",
+OCEAN = dict(bg="#151B24", block="#19212B", park="#17302B", water="#10314D", bld="#354458",
              minor="#3A4757", major="#55667B", mway="#7A8FAB", case="#0E131A", path="#2B3542", rail="#303B49",
              text="#E4EAF1", dim="#A9B6C6", halo="#10161E")
 
 # Calm, neutral, the way car makers draw it: soft roads, no outlines, names that don't shout
-CARBON = dict(bg="#1D1F23", block="#212328", park="#1F2D26", water="#152A3D", bld="#2A2D33",
+CARBON = dict(bg="#1D1F23", block="#212328", park="#1F2D26", water="#152A3D", bld="#3B404A",
              minor="#383C43", major="#4A4F58", mway="#646B76", case="#1D1F23", path="#2A2D32", rail="#30343A",
              text="#E3E6EA", dim="#9AA1AB", halo="#1D1F23", clean=True)
-DAY = dict(bg="#F1F2F4", block="#ECEEF1", park="#D3E8D2", water="#B3D4F0", bld="#E0E3E7",
+DAY = dict(bg="#F1F2F4", block="#ECEEF1", park="#D3E8D2", water="#B3D4F0", bld="#CDD3DB",
            minor="#FFFFFF", major="#FFFFFF", mway="#B9C6D8", case="#D5DAE1", path="#DEE2E7", rail="#CDD2D8",
            text="#2A313B", dim="#68717E", halo="#FFFFFF", clean=True)
 
@@ -100,9 +100,9 @@ def style(c):
             road("ramp", ramp, c["mway"], w_ramp, minzoom=9),
             road("mway", mway, c["mway"], w_mway),
             dict(id="buildings", type="fill-extrusion", source="omt", minzoom=15, **{"source-layer": "building"},
-                 paint={"fill-extrusion-color": c["bld"], "fill-extrusion-opacity": 0.35 if clean else 0.45 if quiet else 0.6,
-                        # Low blocks: enough depth to look 3D without hiding the road ahead
-                        "fill-extrusion-height": ["min", ["*", ["coalesce", ["get", "render_height"], 6], 0.15 if clean else 0.25 if quiet else 0.45], 8 if clean else 14 if quiet else 30]}),
+                 paint={"fill-extrusion-color": c["bld"], "fill-extrusion-opacity": 0.8, "fill-extrusion-vertical-gradient": True,
+                        # Close to real height, so towers stand tall and houses stay low. Capped so the road ahead stays in view.
+                        "fill-extrusion-height": ["min", ["*", ["coalesce", ["get", "render_height"], 6], 0.7], 70]}),
             label("street-name", "transportation_name", cls(["minor"]), road_size, c["dim"], line=True, minzoom=16 if quiet else 15),
             label("major-name", "transportation_name", cls(MAJOR + ["motorway"]), ["interpolate", ["linear"], ["zoom"], 11, 11, 16, 14, 19, 16], c["text"], bold, True, 11),
             label("water-name", "water_name", ["has", "name"], 14, c["dim"], "Noto Sans Italic", minzoom=9),

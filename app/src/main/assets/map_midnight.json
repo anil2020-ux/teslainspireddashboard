@@ -756,8 +756,9 @@
    "minzoom": 15,
    "source-layer": "building",
    "paint": {
-    "fill-extrusion-color": "#2A4668",
-    "fill-extrusion-opacity": 0.6,
+    "fill-extrusion-color": "#35598A",
+    "fill-extrusion-opacity": 0.8,
+    "fill-extrusion-vertical-gradient": true,
     "fill-extrusion-height": [
      "min",
      [
@@ -770,9 +771,9 @@
        ],
        6
       ],
-      0.45
+      0.7
      ],
-     30
+     70
     ]
    }
   },

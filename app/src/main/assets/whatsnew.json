@@ -3,7 +3,8 @@
     "code": 29,
     "name": "0.10.9",
     "features": [
-      "Lane lines on the map when zoomed in, where OpenStreetMap knows the lane count"
+      "Lane lines on the map when zoomed in, where OpenStreetMap knows the lane count",
+      "3D buildings you can actually see, tall ones tall"
     ]
   },
   {
