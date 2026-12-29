@@ -1,5 +1,12 @@
 [
   {
+    "code": 32,
+    "name": "0.10.12",
+    "features": [
+      "Fixed: the screen could stay on after turning the car off"
+    ]
+  },
+  {
     "code": 31,
     "name": "0.10.11",
     "features": [

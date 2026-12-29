@@ -183,7 +183,7 @@ class DriveService : Service(), LocationListener {
     private val incidentWarnings = IncidentWarnings()
 
     private fun useFix(fix: Fix) {
-        if (fix.speedMps > 1f && sleepJob?.isActive == true) cancelSleep()
+        if (fix.speedMps > DRIVING_MPS && sleepJob?.isActive == true) cancelSleep()
         TripTracker.onFix(this, fix)
         NavRepo.onFix(fix)
         Landmarks.update(scope)
@@ -259,6 +259,12 @@ class DriveService : Service(), LocationListener {
 
     private var sleepJob: kotlinx.coroutines.Job? = null
 
+    /** Really on the road (over 8 mph, just now). A parked GPS drifts, and an old fix says nothing. */
+    private fun driving(): Boolean {
+        val fix = DriveState.fix.value ?: return false
+        return System.currentTimeMillis() - fix.time < 5_000 && fix.speedMps > DRIVING_MPS
+    }
+
     private fun cancelSleep() {
         sleepJob?.cancel()
         DriveMoments.goodbye.value = null
@@ -272,11 +278,13 @@ class DriveService : Service(), LocationListener {
             for (wait in longArrayOf(0, 1_500, 2_500)) {
                 delay(wait)
                 if (ParkSense.charging(applicationContext) || PhoneRepo.call.value != null ||
-                    !Prefs.settings.value.screenWithPower || (DriveState.fix.value?.speedMps ?: 0f) > 1f) return@launch
+                    !Prefs.settings.value.screenWithPower || driving()) return@launch
                 PowerScreen.sleep(applicationContext)
             }
         }
     }
+
+    private val DRIVING_MPS = 3.6f
 
     private fun registerPowerWatch() {
         val r = object : BroadcastReceiver() {
@@ -293,8 +301,7 @@ class DriveService : Service(), LocationListener {
                 } else {
                     main.removeCallbacks(music)
                     // A plug that shakes loose on the road must not black out the map or cut the song
-                    val fix = DriveState.fix.value
-                    val moving = fix != null && System.currentTimeMillis() - fix.time < 5_000 && fix.speedMps > 1f
+                    val moving = driving()
                     val lastDriver = if (!moving) TripTracker.homeDriver(applicationContext) else null
                     TripTracker.disconnected(applicationContext, moving)
                     if (moving || PhoneRepo.call.value != null) return

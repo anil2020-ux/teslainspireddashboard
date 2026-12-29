@@ -92,7 +92,12 @@ adb shell am start -W -n com.driveos/.MainActivity >/dev/null; sleep 6
 dt 730 40; sleep 2; tapText "Display"; shot display; tapText "Finish setup"; sleep 2; shot admin-prompt; adb shell input keyevent 4; sleep 2
 adb shell dpm set-active-admin com.driveos/.service.PowerAdmin > shots/power.txt 2>&1
 awake() { echo "$1: $(adb shell dumpsys power | grep -m1 mWakefulness= | tr -d ' \r')" >> shots/power.txt; }
-adb shell dumpsys battery unplug; sleep 4; awake unplugged
+# A parked GPS that drifts at walking pace must not keep the screen on
+( for i in $(seq 0 25); do adb emu geo fix -97.7431 30.2672 150 9 4 >/dev/null; sleep 1; done ) &
+DRIFT=$!
+sleep 3
+adb shell dumpsys battery unplug; sleep 16; awake unplugged
+kill $DRIFT 2>/dev/null || true
 adb shell dumpsys battery set ac 1; sleep 4; awake plugged
 adb shell wm dismiss-keyguard; sleep 4; shot power-back
 adb shell dumpsys battery reset
