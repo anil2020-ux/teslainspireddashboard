@@ -41,7 +41,7 @@ export class Relay extends DurableObject {
   async car_put({ p_id, p_token, p_hello = null, p_car = null, p_answer = null }) {
     if (typeof p_id !== 'string' || p_id.length < 16 || p_id.length > 64 ||
         typeof p_token !== 'string' || p_token.length < 32 || p_token.length > 128 ||
-        !text(p_hello, 2000) || !text(p_car, 4000) || !text(p_answer, 16)) return reply({ error: 'bad input' }, 400);
+        !text(p_hello, 16000) || !text(p_car, 4000) || !text(p_answer, 16)) return reply({ error: 'bad input' }, 400);
     const th = await hash(p_token);
     const now = Date.now();
     let r = this.get(p_id);
@@ -104,7 +104,7 @@ export default {
     const name = new URL(request.url).pathname.replace(/^\/rpc\//, '');
     if (request.method !== 'POST' || !CALLS.has(name)) return reply({ service: 'driveos-live-share' }, request.method === 'GET' ? 200 : 404);
     const raw = await request.text();
-    if (raw.length > 8000) return reply({ error: 'too big' }, 413);
+    if (raw.length > 24000) return reply({ error: 'too big' }, 413);
     let body;
     try { body = JSON.parse(raw); } catch (e) { return reply({ error: 'bad input' }, 400); }
     if (!body || typeof body !== 'object') return reply({ error: 'bad input' }, 400);
