@@ -23,7 +23,10 @@ tapText() { read X Y < <(adb exec-out uiautomator dump /dev/tty 2>/dev/null | py
 import re,sys
 m=re.search(r'text=\"$1\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(0,0)"); echo "$1 at $X $Y" >> shots/taps.txt; tap $X $Y; }
 rt 55 103; shot music-full; tapText "Lyrics"; shot music-plain; rt 63 111
-dt 730 40; tapText "Vehicle"; shot vehicle
+dt 730 40; shot set-alerts
+for t in "Map" "Car marker" "Display" "API keys" "Compatibility" "About" "Drivers"; do tapText "$t"; shot "set-$(echo $t | tr ' ' '-')"; done
+tapText "API keys"; tapText "Add key"; adb shell input text not-a-real-key; sleep 1; shot set-key-typing; tapText "Save"; shot set-key-saved; tapText "Remove"; tapText "Tap again to remove"
+tapText "Vehicle"; shot vehicle
 tapText "Edit gas"; shot fuel
 tapText "Full"; tapText "Save"; shot gas-saved
 adb shell dumpsys battery set level 76; tap 740 366; adb shell input text 118110; sleep 2; adb shell input keyevent 66; sleep 2; shot odo-typed

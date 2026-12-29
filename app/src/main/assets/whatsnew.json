@@ -1,5 +1,13 @@
 [
   {
+    "code": 31,
+    "name": "0.10.11",
+    "features": [
+      "Cleaner Settings: grouped cards, icons and simpler wording",
+      "API keys have their own page and stay hidden after you save them"
+    ]
+  },
+  {
     "code": 30,
     "name": "0.10.10",
     "features": [

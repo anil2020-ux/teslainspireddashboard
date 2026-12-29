@@ -24,6 +24,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -147,6 +151,10 @@ object Ic {
     val odo = line("odo", "M4 18a9 9 0 1 1 16 0M12 14l4-4M12 14h.01")
     val fuel = line("fuel", "M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 11h10M14 8h3l2 2v7a1.5 1.5 0 0 0 3 0V9l-3-3")
     val mic = line("mic", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5 11a7 7 0 0 0 14 0M12 18v3")
+    val person = line("person", "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0")
+    val key = line("key", "M3 15a5 5 0 1 0 10 0a5 5 0 1 0-10 0M11.5 11.5L20 3M16 7l3 3")
+    val info = line("info", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 11v5M12 8h0.01")
+    val check = line("check", "M5 12l5 5l9-10")
     val pin = line("pin", "M9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z")
     val wifi = line("wifi", "M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h0.01")
     val back = line("back", "M20 5H9l-6 7l6 7h11zM12 9l6 6M18 9l-6 6")
@@ -270,36 +278,65 @@ fun Toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
     ) { Box(Modifier.offset(x = knob).size(28.dp).clip(CircleShape).background(Color.White)) }
 }
 
+/** One choice out of a few, as a single segmented control. */
 @Composable
 fun <V> Pills(options: List<Pair<String, V>>, selected: V, onPick: (V) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+        Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x14FFFFFF)).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         options.forEach { (label, v) ->
             val on = v == selected
-            Btn(
-                label,
-                background = if (on) LocalAccent.current else C.button,
-                color = if (on) C.onAccent else C.text,
-                height = 44.dp,
-            ) { onPick(v) }
+            val bg by animateColorAsState(if (on) LocalAccent.current else Color.Transparent, label = "segment")
+            Box(
+                Modifier.heightIn(min = 42.dp).tap { onPick(v) }.clip(RoundedCornerShape(11.dp)).background(bg).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { T(label, 14, if (on) C.onAccent else C.dim, if (on) FontWeight.SemiBold else FontWeight.Medium) }
+        }
+    }
+}
+
+private val LocalInSection = compositionLocalOf { false }
+
+/** A titled card that holds related settings. */
+@Composable
+fun Section(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+        if (title != null) T(title.uppercase(), 12, C.dim, FontWeight.SemiBold, Modifier.padding(start = 6.dp, bottom = 8.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0x0FFFFFFF)).padding(horizontal = 18.dp)) {
+            CompositionLocalProvider(LocalInSection provides true) {
+                // Rows draw their line on top; this tucks the first one out of sight
+                Column(
+                    Modifier.fillMaxWidth().layout { measurable, constraints ->
+                        val placed = measurable.measure(constraints)
+                        val line = 1.dp.roundToPx()
+                        layout(placed.width, (placed.height - line).coerceAtLeast(0)) { placed.place(0, -line) }
+                    },
+                    content = content,
+                )
+            }
         }
     }
 }
 
 @Composable
 fun SettingRow(title: String, note: String? = null, control: @Composable () -> Unit) {
+    val inSection = LocalInSection.current
+    val line: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))) }
     Column {
+        if (inSection) line()
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 13.dp),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 11.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                T(title, 16)
+                T(title, 16, weight = FontWeight.Medium)
                 if (note != null) T(note, 13, C.dim)
             }
             control()
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+        if (!inSection) line()
     }
 }
 

@@ -63,8 +63,28 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private enum class Tab(val label: String) {
-    ALERTS("Speed alerts"), DRIVERS("Drivers"), MAP("Map & marker"), DISPLAY("Display"), VEHICLE("Vehicle"), COMPAT("Compatibility"), ABOUT("About")
+private enum class Tab(val label: String, val about: String) {
+    ALERTS("Alerts", "Speed, traffic and road warnings"),
+    MAP("Map", "How the map looks and guides you"),
+    MARKER("Car marker", "Your car on the map"),
+    DISPLAY("Display", "Screen, power and units"),
+    VEHICLE("Vehicle", "Gas, odometer and maintenance"),
+    DRIVERS("Drivers", "A profile for each person"),
+    KEYS("API keys", "Optional services. Keys stay on this tablet."),
+    COMPAT("Compatibility", "What this head unit can do"),
+    ABOUT("About", "Version, updates and credits");
+
+    val icon get() = when (this) {
+        ALERTS -> Ic.sound
+        MAP -> Ic.map
+        MARKER -> Ic.car
+        DISPLAY -> Ic.sun
+        VEHICLE -> Ic.fuel
+        DRIVERS -> Ic.person
+        KEYS -> Ic.key
+        COMPAT -> Ic.check
+        ABOUT -> Ic.info
+    }
 }
 
 @Composable
@@ -72,40 +92,116 @@ fun SettingsScreen(s: AppSettings, modifier: Modifier, onDone: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.ALERTS) }
     Row(modifier.card().blockTouches()) {
         Column(
-            Modifier.width(232.dp).fillMaxHeight().background(Color(0x33000000)).padding(horizontal = 12.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.width(232.dp).fillMaxHeight().background(Color(0x33000000)).padding(horizontal = 12.dp, vertical = 14.dp),
         ) {
             T("Settings", 20, weight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, bottom = 10.dp))
-            Tab.entries.forEach { t ->
-                Box(
-                    Modifier
-                        .fillMaxWidth().height(50.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (t == tab) Color(0x24FFFFFF) else Color.Transparent)
-                        .clickable { tab = t }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) { T(t.label, 15, weight = if (t == tab) FontWeight.SemiBold else FontWeight.Medium) }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Tab.entries.forEach { t ->
+                    val on = t == tab
+                    Row(
+                        Modifier
+                            .fillMaxWidth().height(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (on) Color(0x1FFFFFFF) else Color.Transparent)
+                            .clickable { tab = t }
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Glyph(t.icon, 20.dp, if (on) LocalAccent.current else C.dim)
+                        T(t.label, 15, if (on) C.text else C.dim, if (on) FontWeight.SemiBold else FontWeight.Medium)
+                    }
+                }
             }
-            Spacer(Modifier.weight(1f))
-            Btn("Done", Modifier.fillMaxWidth(), C.text, C.dock) { onDone() }
+            Btn("Done", Modifier.fillMaxWidth().padding(top = 8.dp), C.text, C.dock) { onDone() }
         }
         key(tab) {
             Column(
-                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 20.dp),
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 26.dp, vertical = 18.dp),
             ) {
-                T(tab.label, 22, weight = FontWeight.Bold)
+                T(tab.label, 24, weight = FontWeight.Bold)
+                T(tab.about, 13, C.dim)
                 when (tab) {
                     Tab.ALERTS -> AlertsTab(s)
-                    Tab.DRIVERS -> DriversTab()
                     Tab.MAP -> MapTab(s)
+                    Tab.MARKER -> MarkerTab(s)
                     Tab.DISPLAY -> DisplayTab(s)
                     Tab.VEHICLE -> VehicleTab(s)
+                    Tab.DRIVERS -> Column(Modifier.padding(top = 18.dp)) { DriversTab() }
+                    Tab.KEYS -> KeysTab(s)
                     Tab.COMPAT -> CompatTab()
                     Tab.ABOUT -> AboutTab()
                 }
             }
         }
+    }
+}
+
+/**
+ * A key is never shown again once saved. It is typed hidden, and afterwards only
+ * the fact that one is there, with Replace and Remove.
+ */
+@Composable
+private fun SecretRow(title: String, note: String, value: String, onSave: (String) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    val save = {
+        val typed = text.trim()
+        if (typed.isNotEmpty()) onSave(typed)
+        text = ""
+        editing = false
+    }
+    SettingRow(title, if (value.isBlank()) note else "Saved and hidden  ••••••••") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!editing) {
+                Btn(if (value.isBlank()) "Add key" else "Replace", height = 44.dp) { editing = true; removing = false }
+                if (value.isNotBlank()) Btn(
+                    if (removing) "Tap again to remove" else "Remove",
+                    background = if (removing) Color(0xFFB3322F) else C.button, height = 44.dp,
+                ) { if (removing) { onSave(""); removing = false } else removing = true }
+            }
+        }
+    }
+    if (editing) Row(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Input(text, "Paste your key here", Modifier.weight(1f), password = true, onDone = save) { text = it }
+        Btn("Save", background = LocalAccent.current, color = C.onAccent) { save() }
+        Btn("Cancel") { text = ""; editing = false }
+    }
+}
+
+@Composable
+private fun KeysTab(s: AppSettings) {
+    val tomtom by NavRepo.tomtomStatus.collectAsStateWithLifecycle()
+    Section("Live traffic") {
+        SecretRow("TomTom", "Free at developer.tomtom.com", s.tomtomKey) { v ->
+            Prefs.update { it.copy(tomtomKey = v, traffic = v.isNotBlank()) }
+        }
+        SettingRow("Arrival times", if (s.tomtomKey.isBlank()) "Without a TomTom key these are estimates with no traffic" else tomtom) {}
+    }
+    val story by Storyteller.status.collectAsStateWithLifecycle()
+    Section("AI trip storyteller") {
+        SettingRow("Which AI", "Uses your own key. They may charge for it.") {
+            Pills(listOf("Claude" to "Claude", "ChatGPT" to "ChatGPT", "DeepSeek" to "DeepSeek", "Gemini" to "Gemini"), s.aiProvider) { v ->
+                Prefs.update { it.copy(aiProvider = v) }
+            }
+        }
+        key(s.aiProvider) {
+            SecretRow("${s.aiProvider} key", "No key saved", Storyteller.keyFor(s)) { k ->
+                Prefs.update {
+                    when (it.aiProvider) {
+                        "ChatGPT" -> it.copy(openaiKey = k)
+                        "DeepSeek" -> it.copy(deepseekKey = k)
+                        "Gemini" -> it.copy(geminiKey = k)
+                        else -> it.copy(aiKey = k)
+                    }
+                }
+            }
+        }
+        SettingRow("Status", story) {}
     }
 }
 
@@ -152,50 +248,58 @@ private fun AlertsTab(s: AppSettings) {
     val tester = remember { SpeedAlertManager(context) }
     DisposableEffect(Unit) { onDispose { tester.release() } }
 
-    SettingRow("Roadwork and closure signs", "Nearby map markers from OpenStreetMap and live TomTom reports when available") {
-        Toggle(s.incidentSigns, "Roadwork and closure signs") { on -> Prefs.update { it.copy(incidentSigns = on) } }
+    Section("Speed limit") {
+        SettingRow("Show speed limit sign", "Tap the sign to correct a road's limit") {
+            Toggle(s.showSign, "Show speed limit sign") { on -> Prefs.update { it.copy(showSign = on) } }
+        }
+        SettingRow("Warn me when speeding") {
+            Toggle(s.speedWarn, "Speed limit warning") { on -> Prefs.update { it.copy(speedWarn = on) } }
+        }
+        if (s.speedWarn) {
+            SettingRow("Over the limit by (mph)") {
+                Pills(listOf("0" to 0, "+3" to 3, "+5" to 5, "+10" to 10), s.tolerance) { v -> Prefs.update { it.copy(tolerance = v) } }
+            }
+            SettingRow("Sound") {
+                Pills(listOf("Ding" to "Ding", "Chime" to "Chime", "Voice" to "Voice"), s.sound) { v -> Prefs.update { it.copy(sound = v) } }
+            }
+            SettingRow("Repeat") {
+                Pills(listOf("Once" to 0, "10 s" to 10, "15 s" to 15, "30 s" to 30), s.repeatSec) { v -> Prefs.update { it.copy(repeatSec = v) } }
+            }
+        }
     }
-    SettingRow("Roadwork and closure sound", "One ding for a nearby report ahead on your route. Uses warning volume and map mute.") {
-        Toggle(s.incidentSound, "Roadwork and closure sound") { on -> Prefs.update { it.copy(incidentSound = on) } }
+    Section("Warning sound") {
+        SettingRow("Volume") {
+            NumberSlider("Warning volume", s.warnVolume, 0..100) { v -> Prefs.update { it.copy(warnVolume = v) } }
+        }
+        SettingRow("Lower music during warnings") {
+            Toggle(s.duck, "Lower music during warning") { on -> Prefs.update { it.copy(duck = on) } }
+        }
+        SettingRow("Test the warning") { Btn("Play", height = 44.dp) { tester.test(s) } }
     }
-    SettingRow("Automatic closure detours", "Switch to an available route around a reported closure, even if it takes longer") {
-        Toggle(s.closureDetours, "Automatic closure detours") { on -> Prefs.update { it.copy(closureDetours = on) } }
+    Section("Traffic and road work") {
+        SettingRow("Traffic jam card", "Distance and delay ahead") {
+            Toggle(s.jamCard, "Traffic jam card") { on -> Prefs.update { it.copy(jamCard = on) } }
+        }
+        SettingRow("Spoken traffic warning", "Needs voice directions on") {
+            Toggle(s.jamVoice, "Spoken traffic warning") { on -> Prefs.update { it.copy(jamVoice = on) } }
+        }
+        SettingRow("Road work and closures on the map") {
+            Toggle(s.incidentSigns, "Roadwork and closure signs") { on -> Prefs.update { it.copy(incidentSigns = on) } }
+        }
+        SettingRow("Road work and closure sound", "One ding for a report ahead on your route") {
+            Toggle(s.incidentSound, "Roadwork and closure sound") { on -> Prefs.update { it.copy(incidentSound = on) } }
+        }
+        SettingRow("Drive around closures", "Even if the other way takes longer") {
+            Toggle(s.closureDetours, "Automatic closure detours") { on -> Prefs.update { it.copy(closureDetours = on) } }
+        }
     }
-    SettingRow("Traffic jam card", "Distance and delay ahead") {
-        Toggle(s.jamCard, "Traffic jam card") { on -> Prefs.update { it.copy(jamCard = on) } }
-    }
-    SettingRow("Spoken traffic warning", "Requires Voice directions in Navigate") {
-        Toggle(s.jamVoice, "Spoken traffic warning") { on -> Prefs.update { it.copy(jamVoice = on) } }
-    }
-    SettingRow("School zone card", "Shown on roads marked as school zones") {
-        Toggle(s.schoolCard, "School zone card") { on -> Prefs.update { it.copy(schoolCard = on) } }
-    }
-    SettingRow("School zone chime", "Uses warning volume and the map mute button") {
-        Toggle(s.schoolChime, "School zone chime") { on -> Prefs.update { it.copy(schoolChime = on) } }
-    }
-    SettingRow("Speed limit warning", "Plays a sound when you go over the limit") {
-        Toggle(s.speedWarn, "Speed limit warning") { on -> Prefs.update { it.copy(speedWarn = on) } }
-    }
-    SettingRow("Warn when over by (mph)", "You must stay over for 2 seconds first") {
-        Pills(listOf("0" to 0, "+3" to 3, "+5" to 5, "+10" to 10), s.tolerance) { v -> Prefs.update { it.copy(tolerance = v) } }
-    }
-    SettingRow("Sound") {
-        Pills(listOf("Ding" to "Ding", "Chime" to "Chime", "Voice" to "Voice"), s.sound) { v -> Prefs.update { it.copy(sound = v) } }
-    }
-    SettingRow("Repeat") {
-        Pills(listOf("Once" to 0, "10 s" to 10, "15 s" to 15, "30 s" to 30), s.repeatSec) { v -> Prefs.update { it.copy(repeatSec = v) } }
-    }
-    SettingRow("Warning volume") {
-        NumberSlider("Warning volume", s.warnVolume, 0..100) { v -> Prefs.update { it.copy(warnVolume = v) } }
-    }
-    SettingRow("Lower music during warning") {
-        Toggle(s.duck, "Lower music during warning") { on -> Prefs.update { it.copy(duck = on) } }
-    }
-    SettingRow("Show speed limit sign", "From OpenStreetMap. Tap the sign to set or correct a road's limit.") {
-        Toggle(s.showSign, "Show speed limit sign") { on -> Prefs.update { it.copy(showSign = on) } }
-    }
-    SettingRow("Test the warning", "Plays it now with your settings") {
-        Btn("Play") { tester.test(s) }
+    Section("School zones") {
+        SettingRow("School zone card") {
+            Toggle(s.schoolCard, "School zone card") { on -> Prefs.update { it.copy(schoolCard = on) } }
+        }
+        SettingRow("School zone chime") {
+            Toggle(s.schoolChime, "School zone chime") { on -> Prefs.update { it.copy(schoolChime = on) } }
+        }
     }
 }
 
@@ -235,82 +339,89 @@ private fun LookPicker(s: AppSettings) {
 
 @Composable
 private fun MapTab(s: AppSettings) {
-    SettingRow("Night map look") { LookPicker(s) }
-    SettingRow("Marker shape") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Marker(s, Modifier.size(120.dp))
-            Pills(listOf("Car" to "Car", "Arrow" to "Arrow", "Dot" to "Dot"), s.markerShape) { v -> Prefs.update { it.copy(markerShape = v) } }
+    Section("Look") {
+        SettingRow("Night map") { LookPicker(s) }
+        SettingRow("Theme", "Auto follows sunset and sunrise") {
+            Pills(listOf("Day" to "Day", "Night" to "Night", "Auto" to "Auto"), s.mapTheme) { v -> Prefs.update { it.copy(mapTheme = v) } }
         }
     }
-    SettingRow("Marker color") {
-        Swatches(
-            listOf("Red" to 0xFFE5484D, "White" to 0xFFEDEEF0, "Silver" to 0xFF8B939C, "Black" to 0xFF2A3038, "Blue" to 0xFF3E8BFF, "Green" to 0xFF2FBF71, "Amber" to 0xFFF5A524),
-            s.markerColor,
-        ) { v -> Prefs.update { it.copy(markerColor = v) } }
-    }
-    SettingRow("Marker size") {
-        NumberSlider("Marker size", s.markerSize, 70..150) { v -> Prefs.update { it.copy(markerSize = v) } }
-    }
-    SettingRow("Car left or right", "0% is the middle of the screen") {
-        NumberSlider("Car left or right", s.carX, -100..100) { v -> Prefs.update { it.copy(carX = v) } }
-    }
-    SettingRow("Car up or down", "Move it down to see more road ahead") {
-        NumberSlider("Car up or down", s.carY, -100..100) { v -> Prefs.update { it.copy(carY = v) } }
-    }
-    SettingRow("Map direction") {
-        Pills(listOf("Heading up" to true, "North up" to false), s.headingUp) { v -> Prefs.update { it.copy(headingUp = v) } }
-    }
-    SettingRow("Map theme", "Auto turns black at sunset and light at sunrise") {
-        Pills(listOf("Day" to "Day", "Night" to "Night", "Auto" to "Auto"), s.mapTheme) { v -> Prefs.update { it.copy(mapTheme = v) } }
-    }
-    SettingRow("Immersive navigation", "Follow the road from a lower 3D view during guidance. Pull back near turns.") {
-        Toggle(s.immersiveNavigation, "Immersive navigation") { on -> Prefs.update { it.copy(immersiveNavigation = on) } }
-    }
-    SettingRow("Zoom out with speed", "See farther ahead on the highway") {
-        Toggle(s.zoomWithSpeed, "Zoom out with speed") { on -> Prefs.update { it.copy(zoomWithSpeed = on) } }
-    }
-    SettingRow("Use toll roads", "Off: routes avoid tolls, and a toll road is only offered if it saves time") {
-        Toggle(s.useTolls, "Use toll roads") { on -> Prefs.update { it.copy(useTolls = on) } }
-    }
-    SettingRow("Live traffic", if (s.tomtomKey.isBlank()) "Traffic colors on the map. Add a free TomTom key below first" else "Traffic colors on the map") {
-        Toggle(s.traffic, "Live traffic") { on -> Prefs.update { it.copy(traffic = on) } }
-    }
-    val tomtom by NavRepo.tomtomStatus.collectAsStateWithLifecycle()
-    SettingRow("Arrival times", if (s.tomtomKey.isBlank()) "Without a TomTom key these are estimates with no traffic" else tomtom) {}
-    val story by Storyteller.status.collectAsStateWithLifecycle()
-    SettingRow("AI trip storyteller", story) {}
-    SettingRow("Storyteller AI", "Uses your own key for the one you pick. They may charge for it.") {
-        Pills(listOf("Claude" to "Claude", "ChatGPT" to "ChatGPT", "DeepSeek" to "DeepSeek", "Gemini" to "Gemini"), s.aiProvider) { v ->
-            Prefs.update { it.copy(aiProvider = v) }
+    Section("Camera") {
+        SettingRow("Direction") {
+            Pills(listOf("Heading up" to true, "North up" to false), s.headingUp) { v -> Prefs.update { it.copy(headingUp = v) } }
+        }
+        SettingRow("Immersive navigation", "Lower 3D view while you follow directions") {
+            Toggle(s.immersiveNavigation, "Immersive navigation") { on -> Prefs.update { it.copy(immersiveNavigation = on) } }
+        }
+        SettingRow("Zoom out with speed", "See farther ahead on the highway") {
+            Toggle(s.zoomWithSpeed, "Zoom out with speed") { on -> Prefs.update { it.copy(zoomWithSpeed = on) } }
         }
     }
-    key(s.aiProvider) {
-        Field("${s.aiProvider} API key", Storyteller.keyFor(s), Modifier.padding(vertical = 14.dp)) { v ->
-            val k = v.trim()
-            Prefs.update {
-                when (it.aiProvider) {
-                    "ChatGPT" -> it.copy(openaiKey = k)
-                    "DeepSeek" -> it.copy(deepseekKey = k)
-                    "Gemini" -> it.copy(geminiKey = k)
-                    else -> it.copy(aiKey = k)
-                }
+    Section("Routes") {
+        SettingRow("Use toll roads", "Off: a toll road is only offered if it saves time") {
+            Toggle(s.useTolls, "Use toll roads") { on -> Prefs.update { it.copy(useTolls = on) } }
+        }
+        SettingRow("Live traffic colors", if (s.tomtomKey.isBlank()) "Add a TomTom key under API keys" else null) {
+            Toggle(s.traffic, "Live traffic") { on -> Prefs.update { it.copy(traffic = on) } }
+        }
+    }
+}
+
+@Composable
+private fun MarkerTab(s: AppSettings) {
+    Section("Style") {
+        SettingRow("Shape") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Marker(s, Modifier.size(100.dp))
+                Pills(listOf("Car" to "Car", "Arrow" to "Arrow", "Dot" to "Dot"), s.markerShape) { v -> Prefs.update { it.copy(markerShape = v) } }
             }
         }
+        SettingRow("Color") {
+            Swatches(
+                listOf("Red" to 0xFFE5484D, "White" to 0xFFEDEEF0, "Silver" to 0xFF8B939C, "Black" to 0xFF2A3038, "Blue" to 0xFF3E8BFF, "Green" to 0xFF2FBF71, "Amber" to 0xFFF5A524),
+                s.markerColor,
+            ) { v -> Prefs.update { it.copy(markerColor = v) } }
+        }
+        SettingRow("Size") {
+            NumberSlider("Marker size", s.markerSize, 70..150) { v -> Prefs.update { it.copy(markerSize = v) } }
+        }
     }
-    Field("TomTom API key (free at developer.tomtom.com)", s.tomtomKey, Modifier.padding(vertical = 14.dp)) { v ->
-        Prefs.update { it.copy(tomtomKey = v, traffic = v.isNotBlank()) }
+    Section("Position on screen") {
+        SettingRow("Left or right", "0% is the middle") {
+            NumberSlider("Car left or right", s.carX, -100..100) { v -> Prefs.update { it.copy(carX = v) } }
+        }
+        SettingRow("Up or down", "Lower shows more road ahead") {
+            NumberSlider("Car up or down", s.carY, -100..100) { v -> Prefs.update { it.copy(carY = v) } }
+        }
     }
 }
 
 @Composable
 private fun DisplayTab(s: AppSettings) {
     val context = LocalContext.current
+    Section("Screen") {
     SettingRow("Full screen", "Hides the Android status and navigation bars") {
         Toggle(s.fullScreen, "Full screen") { on -> Prefs.update { it.copy(fullScreen = on) } }
     }
     SettingRow("Status icons in top bar", "Phone, GPS and internet. Clock and weather always show.") {
         Toggle(s.statusIcons, "Status icons") { on -> Prefs.update { it.copy(statusIcons = on) } }
     }
+    SettingRow("Accent color") {
+        Swatches(
+            listOf("Blue" to 0xFF3E8BFF, "Green" to 0xFF2FBF71, "Amber" to 0xFFF5A524, "Coral" to 0xFFFF7A70),
+            s.accent,
+        ) { v -> Prefs.update { it.copy(accent = v) } }
+    }
+    SettingRow("Dim at night", "After sunset, while DriveOS is open") {
+        Toggle(s.dimAtNight, "Dim at night") { on -> Prefs.update { it.copy(dimAtNight = on) } }
+    }
+    SettingRow("Brightness", if (s.brightness == 0) "Follows the device" else "Only while DriveOS is open") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberSlider("Brightness", if (s.brightness == 0) 70 else s.brightness, 5..100) { v -> Prefs.update { it.copy(brightness = v) } }
+            if (s.brightness != 0) Btn("Auto", height = 44.dp) { Prefs.update { it.copy(brightness = 0) } }
+        }
+    }
+    }
+    Section("Car power") {
     SettingRow("Music follows car power", "Plays when the charger turns on, pauses when it stops.") {
         Toggle(s.musicWithPower, "Music follows car power") { on -> Prefs.update { it.copy(musicWithPower = on) } }
     }
@@ -329,27 +440,15 @@ private fun DisplayTab(s: AppSettings) {
         }
     }
     SettingRow("Open on startup", "Pick DriveOS as the Home app") {
-        Btn("Choose Home app") { context.open(Intent(Settings.ACTION_HOME_SETTINGS)) }
+        Btn("Choose Home app", height = 44.dp) { context.open(Intent(Settings.ACTION_HOME_SETTINGS)) }
     }
-    SettingRow("Units", "Speed, distance and temperature") {
-        Pills(listOf("US" to false, "Metric" to true), s.metric) { v -> Prefs.update { it.copy(metric = v) } }
     }
-    SettingRow("Clock") {
-        Pills(listOf("12 h" to false, "24 h" to true), s.clock24) { v -> Prefs.update { it.copy(clock24 = v) } }
-    }
-    SettingRow("Accent color") {
-        Swatches(
-            listOf("Blue" to 0xFF3E8BFF, "Green" to 0xFF2FBF71, "Amber" to 0xFFF5A524, "Coral" to 0xFFFF7A70),
-            s.accent,
-        ) { v -> Prefs.update { it.copy(accent = v) } }
-    }
-    SettingRow("Dim at night", "Turns the screen down after sunset, while DriveOS is open") {
-        Toggle(s.dimAtNight, "Dim at night") { on -> Prefs.update { it.copy(dimAtNight = on) } }
-    }
-    SettingRow("Brightness", if (s.brightness == 0) "Follows the device" else "Only while DriveOS is open") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberSlider("Brightness", if (s.brightness == 0) 70 else s.brightness, 5..100) { v -> Prefs.update { it.copy(brightness = v) } }
-            if (s.brightness != 0) Btn("Auto", height = 44.dp) { Prefs.update { it.copy(brightness = 0) } }
+    Section("Units") {
+        SettingRow("Speed, distance and temperature") {
+            Pills(listOf("US" to false, "Metric" to true), s.metric) { v -> Prefs.update { it.copy(metric = v) } }
+        }
+        SettingRow("Clock") {
+            Pills(listOf("12 h" to false, "24 h" to true), s.clock24) { v -> Prefs.update { it.copy(clock24 = v) } }
         }
     }
 }
@@ -365,11 +464,14 @@ private fun VehicleTab(s: AppSettings) {
     var editingGas by remember { mutableStateOf(false) }
     if (editingGas) FuelEditor(s) { editingGas = false }
     val known = s.fillTotal >= 0f
+    Section("Fuel") {
     SettingRow(
         "Gas in the tank",
         if (known) "%.1f gal left, about %s".format(VehicleMath.gallonsLeft(s, sum.totalMiles), Fmt.dist(VehicleMath.rangeMiles(s, sum.totalMiles), s, 0))
         else "Not set yet. Set it after your next fill-up",
     ) { Btn("Edit gas", Modifier.width(140.dp), LocalAccent.current, C.onAccent) { editingGas = true } }
+    }
+    Section("Your car") {
     Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Field("Vehicle", s.vehicleName) { v -> Prefs.update { it.copy(vehicleName = v) } }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -389,7 +491,9 @@ private fun VehicleTab(s: AppSettings) {
             }
         }
     }
+    }
     GarageSettings(VehicleMath.odometer(s, sum.totalMiles))
+    Section("On the dashboard") {
     SettingRow("Show miles left on dashboard", "Estimated from fill-ups, tank size and mpg") {
         Toggle(s.showRange, "Show miles left on dashboard") { on -> Prefs.update { it.copy(showRange = on) } }
     }
@@ -403,6 +507,7 @@ private fun VehicleTab(s: AppSettings) {
         Toggle(s.lowFuelAlert, "Low fuel warning") { on -> Prefs.update { it.copy(lowFuelAlert = on) } }
     }
     SettingRow("Miles logged by DriveOS") { T(Fmt.dist(sum.totalMiles, s), 16, weight = FontWeight.SemiBold) }
+    }
 }
 
 @Composable
@@ -411,13 +516,15 @@ private fun CompatTab() {
     val items by produceState<List<CompatItem>>(emptyList()) {
         while (true) { value = withContext(Dispatchers.IO) { SystemInfo.scan(context) }; delay(5000) }
     }
-    T("Live check of this head unit. Tap Fix where access is missing.", 13, C.dim)
-    items.forEach { i ->
-        SettingRow(i.name, i.note) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val fix = i.fix
-                if (i.status == Support.ACCESS && fix != null) Btn("Fix", height = 44.dp) { context.open(Intent(fix)) }
-                Chip(i.status)
+    Section("Live check") {
+        if (items.isEmpty()) SettingRow("Checking…") {}
+        items.forEach { i ->
+            SettingRow(i.name, i.note) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val fix = i.fix
+                    if (i.status == Support.ACCESS && fix != null) Btn("Fix", height = 44.dp) { context.open(Intent(fix)) }
+                    Chip(i.status)
+                }
             }
         }
     }
@@ -441,17 +548,31 @@ private fun Chip(st: Support) {
 private fun AboutTab() {
     val context = LocalContext.current
     val status by Updater.status.collectAsStateWithLifecycle()
-    SettingRow("DriveOS ${BuildConfig.VERSION_NAME}", status) { Btn("Check for updates") { Updater.check(asked = true) } }
-    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        T("What's new", 16)
-        FeatureList(remember { Updater.history(context) })
+    var older by remember { mutableStateOf(false) }
+    var credits by remember { mutableStateOf(false) }
+    val history = remember { Updater.history(context) }
+    Section("This version") {
+        SettingRow("DriveOS ${BuildConfig.VERSION_NAME}", status) {
+            Btn("Check for updates", height = 44.dp) { Updater.check(asked = true) }
+        }
+        SettingRow("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})") {
+            Btn("Android settings", height = 44.dp) { context.open(Intent(Settings.ACTION_SETTINGS)) }
+        }
     }
-    SettingRow("Android") { T("${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", 15) }
-    SettingRow("Map", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap") {}
-    SettingRow("Speed limits", "© OpenStreetMap contributors, through Overpass API") {}
-    SettingRow("Traffic and TomTom search", "© TomTom, when a TomTom key is set") {}
-    SettingRow("Weather", "Open-Meteo.com, CC BY 4.0") {}
-    SettingRow("Search and routes", "Photon by Komoot, OSRM on the FOSSGIS server, © OpenStreetMap contributors") {}
-    SettingRow("Traffic", "© TomTom") {}
-    SettingRow("Android settings", "Leaves DriveOS") { Btn("Open") { context.open(Intent(Settings.ACTION_SETTINGS)) } }
+    Section("What's new") {
+        Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            FeatureList(if (older) history else history.take(1))
+            if (history.size > 1) Btn(if (older) "Show less" else "Show older versions", height = 44.dp) { older = !older }
+        }
+    }
+    Section("Credits") {
+        SettingRow("Where the data comes from") { Btn(if (credits) "Hide" else "Show", height = 44.dp) { credits = !credits } }
+        if (credits) {
+            SettingRow("Map", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap") {}
+            SettingRow("Speed limits", "© OpenStreetMap contributors, through Overpass API") {}
+            SettingRow("Traffic and TomTom search", "© TomTom, when a TomTom key is set") {}
+            SettingRow("Weather", "Open-Meteo.com, CC BY 4.0") {}
+            SettingRow("Search and routes", "Photon by Komoot, OSRM on the FOSSGIS server, © OpenStreetMap contributors") {}
+        }
+    }
 }

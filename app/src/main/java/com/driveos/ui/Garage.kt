@@ -73,33 +73,35 @@ internal fun GarageSettings(odo: Double?) {
     val context = LocalContext.current
     val prefs = context.garage()
     var price by remember { mutableFloatStateOf(context.gasPrice()) }
-    Field("Gas price (USD per gallon) for trip estimates", price.takeIf { it > 0 }?.toString().orEmpty(),
-        Modifier.padding(vertical = 14.dp), numeric = true) { raw ->
-        val n = raw.replace(',', '.').toFloatOrNull()
-        if (n == null || !n.isFinite() || n <= 0) context.toast("Enter a positive gas price")
-        else { price = n; prefs.edit().putFloat("price", n).apply() }
-    }
-    T("Maintenance", 22, weight = FontWeight.SemiBold)
-    T("Set the next odometer reading or date. If you set both, the first one reached triggers the reminder.", 15, C.dim)
-    if (odo == null) T("Set your odometer above to enable mileage reminders.", 15, C.amber)
     var picking by remember { mutableStateOf<Service?>(null) }
     val values = deadlines()
-    values.forEach { (service, deadline) ->
-        val due = deadline.due(odo, LocalDate.now())
-        val name = service.name
-        SettingRow(service.title, if (due) "Due now" else null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                key(name, deadline.miles) {
-                    Field("Due at (miles)", deadline.miles?.toString().orEmpty(), Modifier.width(250.dp), numeric = true) {
-                        val miles = it.toIntOrNull()
-                        if (miles == null || miles <= 0) context.toast("Enter a positive mileage")
-                        else prefs.edit().putInt(name, miles).apply()
+    Section("Trip estimates") {
+        Field("Gas price (USD per gallon)", price.takeIf { it > 0 }?.toString().orEmpty(),
+            Modifier.padding(vertical = 14.dp), numeric = true) { raw ->
+            val n = raw.replace(',', '.').toFloatOrNull()
+            if (n == null || !n.isFinite() || n <= 0) context.toast("Enter a positive gas price")
+            else { price = n; prefs.edit().putFloat("price", n).apply() }
+        }
+    }
+    Section("Maintenance") {
+        SettingRow("Reminders", if (odo == null) "Set your odometer above for mileage reminders" else "Set miles, a date, or both") {}
+        values.forEach { (service, deadline) ->
+            val due = deadline.due(odo, LocalDate.now())
+            val name = service.name
+            SettingRow(service.title, if (due) "Due now" else null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    key(name, deadline.miles) {
+                        Field("Due at (miles)", deadline.miles?.toString().orEmpty(), Modifier.width(210.dp), numeric = true) {
+                            val miles = it.toIntOrNull()
+                            if (miles == null || miles <= 0) context.toast("Enter a positive mileage")
+                            else prefs.edit().putInt(name, miles).apply()
+                        }
                     }
-                }
-                Btn(deadline.date?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) ?: "Set date",
-                    Modifier.width(180.dp), height = 60.dp) { picking = service }
-                Btn(if (due) "Done" else "Clear", Modifier.width(104.dp), height = 60.dp) {
-                    prefs.edit().remove(name).remove(name + "_date").apply()
+                    Btn(deadline.date?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) ?: "Set date",
+                        Modifier.width(150.dp), height = 60.dp) { picking = service }
+                    Btn(if (due) "Done" else "Clear", Modifier.width(92.dp), height = 60.dp) {
+                        prefs.edit().remove(name).remove(name + "_date").apply()
+                    }
                 }
             }
         }
