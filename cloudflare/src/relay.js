@@ -1,4 +1,5 @@
 // The live share relay. It only ever holds scrambled text: the key lives in the link, never here.
+// Deployed by Cloudflare from the cloudflare/ folder on the claude/live-share branch.
 // Same five calls as before: POST /rpc/<name> with a JSON body.
 import { DurableObject } from 'cloudflare:workers';
 
