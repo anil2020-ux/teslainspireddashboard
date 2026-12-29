@@ -598,6 +598,14 @@ private fun Dock(current: Screen, modifier: Modifier, onPick: (Screen) -> Unit) 
     }
 }
 
+@Composable
+private fun VolumeKey(sign: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(60.dp).clip(RoundedCornerShape(30.dp)).background(Color(0x1FFFFFFF)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { T(sign, 34, C.text) }
+}
+
 /** Big round buttons either side of a bar you can tap or slide. */
 @Composable
 private fun VolumePill(vol: Int, max: Int, step: (Int) -> Unit, set: (Int) -> Unit) {
@@ -608,7 +616,7 @@ private fun VolumePill(vol: Int, max: Int, step: (Int) -> Unit, set: (Int) -> Un
             .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(34.dp)).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Btn("−", Modifier.size(60.dp), Color.Transparent) { step(AudioManager.ADJUST_LOWER) }
+        VolumeKey("−") { step(AudioManager.ADJUST_LOWER) }
         Column(
             Modifier.width(170.dp).fillMaxHeight()
                 .pointerInput(max) { detectTapGestures { change((it.x / size.width * max).roundToInt().coerceIn(0, max)) } }
@@ -625,7 +633,7 @@ private fun VolumePill(vol: Int, max: Int, step: (Int) -> Unit, set: (Int) -> Un
                 Box(Modifier.fillMaxHeight().fillMaxWidth((vol.toFloat() / max).coerceIn(0f, 1f)).background(accent))
             }
         }
-        Btn("+", Modifier.size(60.dp), Color.Transparent) { step(AudioManager.ADJUST_RAISE) }
+        VolumeKey("+") { step(AudioManager.ADJUST_RAISE) }
     }
 }
 
