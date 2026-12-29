@@ -4,6 +4,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -19,10 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import com.driveos.data.AppSettings
 import com.driveos.data.DriveState
+import com.driveos.data.Prefs
 import com.driveos.data.RoadSign
+import com.driveos.service.NavRepo
+import com.driveos.service.NavState
 import com.driveos.service.RoadSnap
 import com.driveos.service.Route
+import com.driveos.service.Turn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -42,15 +48,15 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 /*
- * The road as the driver sees it: a camera at eye height looking straight ahead, drawn from the
- * same buildings and roads the map has loaded. The map engine can't tilt past 60 degrees, so it
- * can't show a horizon; this draws the perspective itself.
+ * The drive seen from high behind the car: the car on the road, the way to go running out ahead, and
+ * the lights, stop signs and turn standing up where they are. Drawn from the same buildings and roads
+ * the map has loaded, as the map engine can't tilt far enough to show a horizon.
  */
 
-private const val EYE = 2.4f          // metres above the road
 private const val NEAR = 1.2f         // nothing closer than this is drawn
 private const val FAR = 380f
-private const val SKYLINE = 0.40f     // horizon, as a share of the screen height
+private const val CAR_AT = 0.70f      // where the car sits, as a share of the screen height
+private const val CAR_SIZE = 1.8f     // drawn larger than life, so it reads at a glance
 
 private class Block(val xy: FloatArray, val height: Float, val cx: Float, val cy: Float, val radius: Float)
 private class Road(val xy: FloatArray, val half: Float, val major: Boolean, val oneway: Boolean)
@@ -79,7 +85,7 @@ private val nightColors = Palette(
 internal fun DriverView(map: MapLibreMap, night: Boolean, route: Route?, heading: () -> Float, accent: androidx.compose.ui.graphics.Color, onReady: (Boolean) -> Unit) {
     var scene by remember { mutableStateOf<Scene?>(null) }
     var tick by remember { mutableIntStateOf(0) }
-    val cam = remember { floatArrayOf(Float.NaN, Float.NaN, 0f) }   // x, y, heading
+    val cam = remember { floatArrayOf(Float.NaN, Float.NaN, 0f, 0f) }   // car x, car y, heading, lift for a turn
     val camScene = remember { arrayOfNulls<Scene>(1) }
     val line by rememberUpdatedState(route)
     val ready by rememberUpdatedState(onReady)
@@ -149,6 +155,12 @@ internal fun DriverView(map: MapLibreMap, night: Boolean, route: Route?, heading
                     if (turn < -180f) turn += 360f
                     cam[2] = ph + turn * (dt * 3.5f).coerceAtMost(1f)
                 }
+                // Climb a little as a turn comes up, to look over the corner
+                val nav = NavRepo.nav.value
+                val climb = if (nav?.route != null && !nav.arrived) ((220.0 - nav.toNextM) / 140.0).coerceIn(0.0, 1.0).toFloat() else 0f
+                val was = cam[3]
+                cam[3] += (climb - cam[3]) * (dt * 1.5f).coerceAtMost(1f)
+                if (abs(cam[3] - was) > 0.002f) tick++
                 if (px.isNaN() || abs(cam[0] - px) > 0.02f || abs(cam[1] - py) > 0.02f || abs(cam[2] - ph) > 0.05f) tick++
             }
         }
@@ -160,7 +172,11 @@ internal fun DriverView(map: MapLibreMap, night: Boolean, route: Route?, heading
         @Suppress("UNUSED_VARIABLE") val redraw = tick
         val s = scene ?: return@Canvas
         if (cam[0].isNaN()) return@Canvas
-        drawIntoCanvas { pen.draw(it.nativeCanvas, size.width, size.height, s, cam, colors, night, line, DriveState.roadSigns.value, accent.toArgb()) }
+        val settings = Prefs.settings.value
+        drawIntoCanvas {
+            pen.draw(it.nativeCanvas, size.width, size.height, density, s, cam, colors, night, line, NavRepo.nav.value,
+                DriveState.roadSigns.value, accent.toArgb(), settings)
+        }
     }
 }
 
@@ -195,18 +211,6 @@ private fun align(s: Scene, x: Float, y: Float, heading: Float, moving: Boolean)
         }
     }
     return out
-}
-
-/** Whether the camera stands inside this footprint, as in a parking garage. */
-private fun inside(b: Block, x: Float, y: Float): Boolean {
-    var hit = false
-    var j = b.xy.size / 2 - 1
-    for (i in 0 until b.xy.size / 2) {
-        val ax = b.xy[i * 2]; val ay = b.xy[i * 2 + 1]; val bx = b.xy[j * 2]; val by = b.xy[j * 2 + 1]
-        if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) hit = !hit
-        j = i
-    }
-    return hit
 }
 
 private fun build(lat: Double, lon: Double, buildings: List<Feature>, streets: List<Feature>): Scene {
@@ -266,44 +270,62 @@ private fun build(lat: Double, lon: Double, buildings: List<Feature>, streets: L
 /** Draws one frame. Keeps its paints and buffers so a frame allocates very little. */
 private class Pen {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
     private val path = Path()
-    private val inX = FloatArray(16); private val inF = FloatArray(16); private val inZ = FloatArray(16)
-    private val outX = FloatArray(32); private val outF = FloatArray(32); private val outZ = FloatArray(32)
+    // Points as the camera sees them: across, deep and up
+    private val inR = FloatArray(MAX); private val inD = FloatArray(MAX); private val inU = FloatArray(MAX)
+    private val outR = FloatArray(MAX * 2); private val outD = FloatArray(MAX * 2); private val outU = FloatArray(MAX * 2)
     private var n = 0
 
-    private var w = 0f; private var h = 0f; private var focal = 0f; private var horizon = 0f
+    private var w = 0f; private var h = 0f; private var dp = 1f; private var focal = 0f; private var middle = 0f
     private var camX = 0f; private var camY = 0f; private var sinH = 0f; private var cosH = 1f
+    private var high = 16f; private var back = 40f; private var sinP = 0f; private var cosP = 1f
 
     private fun right(x: Float, y: Float) = (x - camX) * cosH - (y - camY) * sinH
     private fun forward(x: Float, y: Float) = (x - camX) * sinH + (y - camY) * cosH
-    private fun sx(r: Float, f: Float) = w / 2 + focal * r / f
-    private fun sy(z: Float, f: Float) = horizon + focal * (EYE - z) / f
+    private fun depth(f: Float, z: Float) = f * cosP + (high - z) * sinP
+    private fun up(f: Float, z: Float) = f * sinP - (high - z) * cosP
+    private fun sx(x: Float, y: Float, z: Float) = w / 2 + focal * right(x, y) / depth(forward(x, y), z).coerceAtLeast(NEAR)
+    private fun sy(x: Float, y: Float, z: Float): Float {
+        val f = forward(x, y)
+        return middle - focal * up(f, z) / depth(f, z).coerceAtLeast(NEAR)
+    }
+    private fun seen(x: Float, y: Float, z: Float) = depth(forward(x, y), z) > NEAR
 
     private fun begin() { n = 0 }
-    private fun add(x: Float, y: Float, z: Float) { inX[n] = right(x, y); inF[n] = forward(x, y); inZ[n] = z; n++ }
+    private fun add(x: Float, y: Float, z: Float) {
+        if (n >= MAX) return
+        val f = forward(x, y)
+        inR[n] = right(x, y); inD[n] = depth(f, z); inU[n] = up(f, z); n++
+    }
 
     /** Cuts off the part behind the camera, then fills what is left. */
     private fun fillShape(c: android.graphics.Canvas, color: Int) {
         var m = 0
         for (i in 0 until n) {
             val j = (i + 1) % n
-            val a = inF[i] >= NEAR; val b = inF[j] >= NEAR
-            if (a) { outX[m] = inX[i]; outF[m] = inF[i]; outZ[m] = inZ[i]; m++ }
+            val a = inD[i] >= NEAR; val b = inD[j] >= NEAR
+            if (a) { outR[m] = inR[i]; outD[m] = inD[i]; outU[m] = inU[i]; m++ }
             if (a != b) {
-                val t = (NEAR - inF[i]) / (inF[j] - inF[i])
-                outX[m] = inX[i] + (inX[j] - inX[i]) * t; outF[m] = NEAR; outZ[m] = inZ[i] + (inZ[j] - inZ[i]) * t; m++
+                val t = (NEAR - inD[i]) / (inD[j] - inD[i])
+                outR[m] = inR[i] + (inR[j] - inR[i]) * t; outD[m] = NEAR; outU[m] = inU[i] + (inU[j] - inU[i]) * t; m++
             }
         }
         if (m < 3) return
         path.rewind()
         for (i in 0 until m) {
-            val x = sx(outX[i], outF[i]); val y = sy(outZ[i], outF[i])
+            val x = w / 2 + focal * outR[i] / outD[i]; val y = middle - focal * outU[i] / outD[i]
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
         fill.color = color
         c.drawPath(path, fill)
+    }
+
+    /** A line between two points in the air, where both are in view. */
+    private fun edge(c: android.graphics.Canvas, ax: Float, ay: Float, bx: Float, by: Float, z: Float) {
+        if (seen(ax, ay, z) && seen(bx, by, z)) c.drawLine(sx(ax, ay, z), sy(ax, ay, z), sx(bx, by, z), sy(bx, by, z), stroke)
     }
 
     /** A flat strip on the ground from a to b. */
@@ -327,22 +349,34 @@ private class Pen {
     }
 
     private fun shade(color: Int, k: Float) = mix(0xFF000000.toInt(), color, k)
+    private fun fade(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
 
     private fun near(x: Float, y: Float, reach: Float): Boolean {
         val f = forward(x, y)
-        return f > -reach && f < FAR + reach && abs(right(x, y)) < f.coerceAtLeast(0f) * 1.6f + reach + 20f
+        return f > -reach && f < FAR + reach && abs(right(x, y)) < f.coerceAtLeast(0f) * 1.6f + reach + 30f
     }
 
-    fun draw(c: android.graphics.Canvas, width: Float, height: Float, s: Scene, cam: FloatArray, p: Palette, night: Boolean,
-             route: Route?, signs: List<RoadSign>, accent: Int) {
-        w = width; h = height; horizon = h * SKYLINE
-        focal = (w / 2) / tan(Math.toRadians(39.0)).toFloat()
-        camX = cam[0]; camY = cam[1]
+    fun draw(c: android.graphics.Canvas, width: Float, height: Float, density: Float, s: Scene, cam: FloatArray, p: Palette, night: Boolean,
+             route: Route?, nav: NavState?, signs: List<RoadSign>, accent: Int, settings: AppSettings) {
+        w = width; h = height; dp = density
+        focal = (w / 2) / tan(Math.toRadians(33.0)).toFloat()
+        // High behind the car, higher still for a turn, always with the car at the same spot on screen
+        val lift = cam[3]
+        high = 16f + 9f * lift
+        back = 40f + 6f * lift
+        val pitch = Math.toRadians(19.0 + 6.0 * lift).toFloat()
+        sinP = sin(pitch); cosP = cos(pitch)
+        middle = h * CAR_AT - focal * tan(atan2(high - 1f, back) - pitch)
         val rad = Math.toRadians(cam[2].toDouble()); sinH = sin(rad).toFloat(); cosH = cos(rad).toFloat()
+        val carX = cam[0]; val carY = cam[1]
+        camX = carX - sinH * back; camY = carY - cosH * back
+        val horizon = (middle - focal * tan(pitch)).coerceIn(0f, h)
 
         fill.color = -1   // a shader takes its see-through from the last color used
-        fill.shader = LinearGradient(0f, 0f, 0f, horizon, p.skyTop, p.skyLow, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w, horizon, fill)
+        if (horizon > 0f) {
+            fill.shader = LinearGradient(0f, 0f, 0f, horizon, p.skyTop, p.skyLow, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, w, horizon, fill)
+        }
         fill.shader = LinearGradient(0f, horizon, 0f, h, mix(p.ground, p.skyLow, 0.7f), p.ground, Shader.TileMode.CLAMP)
         c.drawRect(0f, horizon, w, h, fill)
         fill.shader = null
@@ -354,7 +388,7 @@ private class Pen {
                 val ax = r.xy[i]; val ay = r.xy[i + 1]; val bx = r.xy[i + 2]; val by = r.xy[i + 3]
                 i += 2
                 if (!near((ax + bx) / 2, (ay + by) / 2, hypot(bx - ax, by - ay) / 2 + r.half)) continue
-                if (pass == 0) strip(c, ax, ay, bx, by, r.half + 0.5f, r.half * 0.5f, p.kerb)
+                if (pass == 0) strip(c, ax, ay, bx, by, r.half + 0.7f, r.half * 0.5f, p.kerb)
                 else strip(c, ax, ay, bx, by, r.half, r.half * 0.5f, p.asphalt)
             }
         }
@@ -369,14 +403,14 @@ private class Pen {
                 val len = hypot(bx - ax, by - ay)
                 if (len >= 0.5f && near((ax + bx) / 2, (ay + by) / 2, len / 2)) {
                     val ux = (bx - ax) / len; val uy = (by - ay) / len
-                    if (!r.oneway) strip(c, ax, ay, bx, by, 0.12f, 0f, p.yellow)
+                    if (!r.oneway) strip(c, ax, ay, bx, by, 0.16f, 0f, p.yellow)
                     var d = 9f - run % 9f
                     while (d < len) {
                         val x = ax + ux * d; val y = ay + uy * d
                         val f = forward(x, y)
-                        if (f > 0f && f < 110f) for (side in floatArrayOf(-0.5f, 0.5f)) {
+                        if (f > 0f && f < 170f) for (side in floatArrayOf(-0.5f, 0.5f)) {
                             val ox = -uy * r.half * side; val oy = ux * r.half * side
-                            strip(c, x + ox, y + oy, x + ox + ux * 3f, y + oy + uy * 3f, 0.09f, 0f, p.white)
+                            strip(c, x + ox, y + oy, x + ox + ux * 3f, y + oy + uy * 3f, 0.13f, 0f, p.white)
                         }
                         d += 9f
                     }
@@ -385,112 +419,245 @@ private class Pen {
             }
         }
 
-        // The way to go, laid on the road
-        if (route != null) {
-            val ribbon = (accent and 0x00FFFFFF) or (0xD0 shl 24)
-            for (i in 1 until route.lats.size) {
-                val ax = s.x(route.lons[i - 1]); val ay = s.y(route.lats[i - 1])
-                val bx = s.x(route.lons[i]); val by = s.y(route.lats[i])
-                if (near((ax + bx) / 2, (ay + by) / 2, hypot(bx - ax, by - ay) / 2)) strip(c, ax, ay, bx, by, 1.1f, 0f, ribbon)
+        // The way to go, laid on the road from the car onward
+        val step = nav?.route?.steps?.getOrNull(nav.stepIndex)
+        val guided = route != null && nav != null && nav.route === route && step != null && !nav.arrived
+        val done = if (guided) (step!!.at - nav!!.toNextM - 4).coerceAtLeast(0.0) else 0.0
+        if (route != null) for (pass in 0..1) for (i in 1 until route.lats.size) {
+            if (route.along[i] <= done) continue
+            var ax = s.x(route.lons[i - 1]); var ay = s.y(route.lats[i - 1])
+            val bx = s.x(route.lons[i]); val by = s.y(route.lats[i])
+            val span = route.along[i] - route.along[i - 1]
+            if (span > 0 && route.along[i - 1] < done) {
+                val t = ((done - route.along[i - 1]) / span).toFloat()
+                ax += (bx - ax) * t; ay += (by - ay) * t
             }
+            if (!near((ax + bx) / 2, (ay + by) / 2, hypot(bx - ax, by - ay) / 2)) continue
+            if (pass == 0) strip(c, ax, ay, bx, by, 2.4f, 0.8f, fade(accent, 0x45))
+            else strip(c, ax, ay, bx, by, 1.2f, 0.4f, mix(accent, -1, 0.08f))
         }
 
-        // Everything that stands up, farthest first
-        val standing = ArrayList<Pair<Float, () -> Unit>>()
-        for (b in s.blocks) {
-            if (!near(b.cx, b.cy, b.radius) || inside(b, camX, camY)) continue
-            val d = hypot(b.cx - camX, b.cy - camY) - b.radius
-            standing.add(d to { block(c, b, p, night) })
+        // Buildings, farthest first. Any between the camera and the car are seen through.
+        val standing = ArrayList<Pair<Float, Block>>()
+        for (b in s.blocks) if (near(b.cx, b.cy, b.radius)) standing.add(hypot(b.cx - camX, b.cy - camY) - b.radius to b)
+        standing.sortByDescending { it.first }
+        standing.forEach { (_, b) ->
+            val inWay = forward(b.cx, b.cy) - b.radius < back + 10f && abs(right(b.cx, b.cy)) - b.radius < 14f
+            block(c, b, p, night, inWay)
         }
+
+        // Lights and stop signs ahead: one per junction, drawn over the buildings so none is hidden
+        val ahead = ArrayList<Pair<Float, RoadSign>>()
         for (sign in signs) {
             if (sign.kind != "traffic_signals" && sign.kind != "stop") continue
             val x = s.x(sign.lon); val y = s.y(sign.lat)
-            val f = forward(x, y)
-            if (f < 5f || f > 220f || abs(right(x, y)) > 30f) continue
-            standing.add(f to { post(c, right(x, y) + 6.5f, f, sign.kind == "stop") })
+            val f = forward(x, y) - back
+            if (f < 6f || f > 320f || abs(right(x, y)) > 28f) continue
+            ahead.add(f to sign)
         }
-        standing.sortByDescending { it.first }
-        standing.forEach { it.second() }
+        ahead.sortBy { it.first }
+        val junctions = ArrayList<Pair<Float, RoadSign>>()
+        for (a in ahead) if (junctions.none { it.second.kind == a.second.kind && a.first - it.first < 35f }) junctions.add(a)
+        val shown = junctions.take(5)
+        for (i in shown.indices.reversed()) {
+            val (f, sign) = shown[i]
+            val x = s.x(sign.lon) + cosH * 7f; val y = s.y(sign.lat) - sinH * 7f
+            val tag = if (i == 0) (if (sign.kind == "stop") "Stop · " else "Light · ") + NavRepo.distanceText(f.toDouble(), settings) else null
+            marker(c, x, y, sign.kind == "stop", tag, night)
+        }
 
-        hood(c, accent)
+        // Where to turn
+        var turnIn: Double? = null
+        var turnWord = ""
+        if (guided) {
+            turnWord = when (step!!.turn) {
+                Turn.LEFT -> "Turn left"; Turn.RIGHT -> "Turn right"
+                Turn.SLIGHT_LEFT -> "Keep left"; Turn.SLIGHT_RIGHT -> "Keep right"
+                Turn.UTURN -> "U-turn"; Turn.ROUNDABOUT -> "Roundabout"; Turn.ARRIVE -> "Arrive"
+                Turn.STRAIGHT -> ""
+            }
+            if (turnWord.isNotEmpty()) {
+                turnIn = nav!!.toNextM
+                val i = route!!.along.indexOfFirst { it >= step.at }
+                if (i >= 0) {
+                    val x = s.x(route.lons[i]); val y = s.y(route.lats[i])
+                    if (near(x, y, 10f) && seen(x, y, 0f)) pin(c, x, y, turnWord, accent)
+                }
+            }
+        }
+
+        car(c, carX, carY, settings.markerColor.toInt(), accent)
+        coming(c, shown, turnIn, turnWord, accent, settings)
     }
 
-    private fun block(c: android.graphics.Canvas, b: Block, p: Palette, night: Boolean) {
+    private fun block(c: android.graphics.Canvas, b: Block, p: Palette, night: Boolean, seeThrough: Boolean) {
         val points = b.xy.size / 2
+        // Tall towers are pressed down so they don't hide the road
+        val tall = if (b.height <= 10f) b.height else (10f + (b.height - 10f) * 0.3f).coerceAtMost(40f)
+        val alpha = if (seeThrough) 0x40 else 0xFF
+        val fog = ((forward(b.cx, b.cy) - 130f) / (FAR - 130f)).coerceIn(0f, 0.85f)
+        val tone = floatArrayOf(1f, 0.9f, 0.82f, 0.95f)[(abs((b.cx * 7 + b.cy * 13).toInt())) % 4]
         // The far walls of a building go down before its near ones
         val order = (0 until points - 1).sortedByDescending { i ->
             hypot((b.xy[i * 2] + b.xy[i * 2 + 2]) / 2 - camX, (b.xy[i * 2 + 1] + b.xy[i * 2 + 3]) / 2 - camY)
         }
         for (i in order) {
             val ax = b.xy[i * 2]; val ay = b.xy[i * 2 + 1]; val bx = b.xy[i * 2 + 2]; val by = b.xy[i * 2 + 3]
-            val fa = forward(ax, ay); val fb = forward(bx, by)
-            if (fa < NEAR && fb < NEAR) continue
             val len = hypot(bx - ax, by - ay)
             if (len < 0.3f) continue
             val facing = abs((bx - ax) / len * sinH + (by - ay) / len * cosH)
-            val fog = (((fa + fb) / 2 - 90f) / (FAR - 90f)).coerceIn(0f, 0.85f)
-            val tone = floatArrayOf(1f, 0.9f, 0.82f, 0.95f)[(abs((b.cx * 7 + b.cy * 13).toInt())) % 4]
-            val wall = mix(shade(p.wall, (0.68f + 0.32f * facing) * tone), p.skyLow, fog)
-            begin(); add(ax, ay, 0f); add(bx, by, 0f); add(bx, by, b.height); add(ax, ay, b.height)
-            fillShape(c, wall)
-            stroke.color = mix(shade(wall, 0.6f), p.skyLow, fog); stroke.strokeWidth = 2f
-            if (fa > NEAR) { val x = sx(right(ax, ay), fa); c.drawLine(x, sy(0f, fa), x, sy(b.height, fa), stroke) }
-            if (fa > NEAR && fb > NEAR) c.drawLine(sx(right(ax, ay), fa), sy(b.height, fa), sx(right(bx, by), fb), sy(b.height, fb), stroke)
-            if ((fa + fb) / 2 > 170f) continue
+            val wall = mix(shade(p.wall, (0.62f + 0.34f * facing) * tone), p.skyLow, fog)
+            begin(); add(ax, ay, 0f); add(bx, by, 0f); add(bx, by, tall); add(ax, ay, tall)
+            fillShape(c, fade(wall, alpha))
+            if (seeThrough || (forward(ax, ay) + forward(bx, by)) / 2 > 190f) continue
             // Rows of windows give the height and the sense of passing by
             val glass = mix(mix(wall, p.glass, if (night) 0.45f else 0.6f), p.skyLow, fog)
-            var z = 2.6f
+            var z = 2.4f
             var floors = 0
-            while (z + 1.4f < b.height && floors < 24) {
-                begin(); add(ax, ay, z); add(bx, by, z); add(bx, by, z + 1.3f); add(ax, ay, z + 1.3f)
+            while (z + 1.3f < tall && floors < 10) {
+                begin(); add(ax, ay, z); add(bx, by, z); add(bx, by, z + 1.2f); add(ax, ay, z + 1.2f)
                 fillShape(c, glass)
-                z += 3.4f; floors++
-            }
-            // Upright breaks between the windows
-            var d = 3.5f
-            while (d < len && floors > 0) {
-                val x = ax + (bx - ax) * d / len; val y = ay + (by - ay) * d / len
-                val f = forward(x, y)
-                if (f > NEAR && f < 90f) {
-                    stroke.color = wall
-                    stroke.strokeWidth = (focal * 0.45f / f).coerceAtMost(40f)
-                    val px = sx(right(x, y), f)
-                    c.drawLine(px, sy(2.6f, f), px, sy(z - 2.1f, f), stroke)
-                }
-                d += 3.5f
+                z += 3.2f; floors++
             }
         }
+        // The roof, with a bright rim
+        val roof = mix(mix(shade(p.wall, tone), -1, if (night) 0.07f else 0.3f), p.skyLow, fog)
+        begin()
+        val skip = 1 + points / MAX
+        for (i in 0 until points step skip) add(b.xy[i * 2], b.xy[i * 2 + 1], tall)
+        fillShape(c, fade(roof, alpha))
+        stroke.color = fade(mix(roof, -1, if (night) 0.16f else 0.5f), if (seeThrough) 0x60 else 0xFF)
+        stroke.strokeWidth = 1.2f * dp
+        for (i in 0 until points - 1) edge(c, b.xy[i * 2], b.xy[i * 2 + 1], b.xy[i * 2 + 2], b.xy[i * 2 + 3], tall)
     }
 
-    private fun post(c: android.graphics.Canvas, r: Float, f: Float, stop: Boolean) {
-        val x = sx(r, f); val unit = focal / f
-        stroke.color = 0xFF3A3F48.toInt(); stroke.strokeWidth = (0.18f * unit).coerceAtLeast(1.5f)
-        c.drawLine(x, sy(0f, f), x, sy(if (stop) 2.2f else 4.6f, f), stroke)
+    private fun pill(c: android.graphics.Canvas, x: Float, y: Float, words: String, color: Int) {
+        text.textSize = 14f * dp; text.textAlign = Paint.Align.LEFT
+        val wide = text.measureText(words) + 22f * dp
+        fill.color = color
+        c.drawRoundRect(x, y - 14f * dp, x + wide, y + 14f * dp, 14f * dp, 14f * dp, fill)
+        text.color = -1
+        c.drawText(words, x + 11f * dp, y + 5f * dp, text)
+    }
+
+    /** A traffic light or stop sign on a tall post, never too small to make out. */
+    private fun marker(c: android.graphics.Canvas, x: Float, y: Float, stop: Boolean, tag: String?, night: Boolean) {
+        if (!seen(x, y, 8f)) return
+        val u = (focal * 1.3f / depth(forward(x, y), 8f)).coerceIn(9f * dp, 17f * dp)
+        val gx = sx(x, y, 0f); val gy = sy(x, y, 0f); val tx = sx(x, y, 8f); val ty = sy(x, y, 8f)
+        stroke.color = if (night) 0xFFC8D0DC.toInt() else 0xFF2E333B.toInt(); stroke.strokeWidth = 2.5f * dp
+        c.drawLine(gx, gy, tx, ty, stroke)
+        fill.color = stroke.color
+        c.drawCircle(gx, gy, 3.5f * dp, fill)
         if (stop) {
-            fill.color = 0xFFD8352A.toInt()
-            c.drawCircle(x, sy(2.6f, f), 0.55f * unit, fill)
-            fill.color = -1
-            c.drawRect(x - 0.34f * unit, sy(2.68f, f), x + 0.34f * unit, sy(2.52f, f), fill)
-        } else {
-            fill.color = 0xFF14171C.toInt()
-            c.drawRoundRect(x - 0.42f * unit, sy(6.6f, f), x + 0.42f * unit, sy(4.4f, f), 0.15f * unit, 0.15f * unit, fill)
-            listOf(0xFFFF4D43.toInt() to 6.2f, 0xFFFFC14D.toInt() to 5.5f, 0xFF3DDC84.toInt() to 4.8f).forEach { (color, z) ->
-                fill.color = color
-                c.drawCircle(x, sy(z, f), 0.24f * unit, fill)
+            val r = u * 1.3f
+            val mid = ty - r * 0.6f
+            path.rewind()
+            for (i in 0 until 8) {
+                val a = Math.toRadians(22.5 + 45.0 * i)
+                val px = tx + r * cos(a).toFloat(); val py = mid + r * sin(a).toFloat()
+                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
             }
+            path.close()
+            fill.color = 0xFFD8352A.toInt(); c.drawPath(path, fill)
+            stroke.color = -1; stroke.strokeWidth = 2f * dp; c.drawPath(path, stroke)
+            text.textSize = r * 0.62f; text.textAlign = Paint.Align.CENTER; text.color = -1
+            c.drawText("STOP", tx, mid + r * 0.22f, text)
+        } else {
+            // All three lamps lit as a symbol: the live colour isn't known
+            val half = u * 0.75f; val top = ty - u * 3f; val foot = ty + u * 0.3f
+            fill.color = 0xFF101318.toInt()
+            c.drawRoundRect(tx - half, top, tx + half, foot, u * 0.45f, u * 0.45f, fill)
+            stroke.color = 0xD9FFFFFF.toInt(); stroke.strokeWidth = 1.5f * dp
+            c.drawRoundRect(tx - half, top, tx + half, foot, u * 0.45f, u * 0.45f, stroke)
+            fill.color = 0xFFFF4D43.toInt(); c.drawCircle(tx, ty - u * 2.3f, u * 0.4f, fill)
+            fill.color = 0xFFFFC14D.toInt(); c.drawCircle(tx, ty - u * 1.35f, u * 0.4f, fill)
+            fill.color = 0xFF3DDC84.toInt(); c.drawCircle(tx, ty - u * 0.4f, u * 0.4f, fill)
+        }
+        if (tag != null) pill(c, tx + u * 1.8f, ty - u, tag, 0xEE0A0D13.toInt())
+    }
+
+    /** The corner to turn at. */
+    private fun pin(c: android.graphics.Canvas, x: Float, y: Float, words: String, accent: Int) {
+        val gx = sx(x, y, 0f); val gy = sy(x, y, 0f)
+        val top = (gy - 96f * dp).coerceAtLeast(80f * dp)
+        stroke.color = accent; stroke.strokeWidth = 3f * dp
+        c.drawLine(gx, gy, gx, top, stroke)
+        fill.color = -1; c.drawCircle(gx, gy, 7f * dp, fill)
+        fill.color = accent; c.drawCircle(gx, gy, 4.5f * dp, fill)
+        text.textSize = 14f * dp
+        pill(c, gx - (text.measureText(words) + 22f * dp) / 2, top, words, mix(accent, 0xFF000000.toInt(), 0.15f))
+    }
+
+    /** The driver's car, in the color picked for the map marker. */
+    private fun car(c: android.graphics.Canvas, x: Float, y: Float, paint: Int, accent: Int) {
+        val k = CAR_SIZE
+        // Corners are given as across, along and up from the middle of the car
+        fun put(a: Float, l: Float, z: Float) = add(x + (a * cosH + l * sinH) * k, y + (-a * sinH + l * cosH) * k, z * k)
+        fun quad(color: Int, vararg v: Float) {
+            begin()
+            var i = 0
+            while (i + 2 < v.size) { put(v[i], v[i + 1], v[i + 2]); i += 3 }
+            fillShape(c, color)
+        }
+        val body = fade(paint, 0xFF)
+        // Glow and shadow on the road
+        val rings = listOf(2.5f to fade(accent, 0x28), 1.8f to fade(accent, 0x30), 1.25f to 0x80000000.toInt())
+        for ((size, color) in rings) {
+            begin()
+            for (i in 0 until 20) {
+                val a = i * Math.PI / 10
+                put((cos(a) * size).toFloat(), (sin(a) * size * 1.9).toFloat(), 0f)
+            }
+            fillShape(c, color)
+        }
+        // Wheels
+        for (a in floatArrayOf(-0.98f, 0.98f)) for (l in floatArrayOf(-1.45f, 1.45f))
+            quad(0xFF0B0D10.toInt(), a, l - 0.42f, 0f, a, l + 0.42f, 0f, a, l + 0.42f, 0.7f, a, l - 0.42f, 0.7f)
+        // Lower body: sides, back, top
+        for (a in floatArrayOf(-1f, 1f))
+            quad(shade(body, 0.66f), a, -2.25f, 0.35f, a, 2.25f, 0.35f, a * 0.94f, 2.1f, 1.0f, a * 0.96f, -2.2f, 1.05f)
+        quad(shade(body, 0.8f), -1f, -2.25f, 0.35f, 1f, -2.25f, 0.35f, 0.96f, -2.2f, 1.05f, -0.96f, -2.2f, 1.05f)
+        quad(body, -0.96f, -2.2f, 1.05f, 0.96f, -2.2f, 1.05f, 0.94f, 2.1f, 1.0f, -0.94f, 2.1f, 1.0f)
+        // Glass house and roof
+        val glass = 0xFF1C2836.toInt()
+        for (a in floatArrayOf(-1f, 1f))
+            quad(shade(glass, 0.8f), a * 0.9f, -1.5f, 1.05f, a * 0.9f, 1.0f, 1.02f, a * 0.7f, 0.25f, 1.68f, a * 0.72f, -0.95f, 1.7f)
+        quad(glass, -0.9f, 1.0f, 1.02f, 0.9f, 1.0f, 1.02f, 0.7f, 0.25f, 1.68f, -0.7f, 0.25f, 1.68f)
+        quad(mix(glass, -1, 0.14f), -0.9f, -1.5f, 1.05f, 0.9f, -1.5f, 1.05f, 0.72f, -0.95f, 1.7f, -0.72f, -0.95f, 1.7f)
+        quad(mix(body, -1, 0.18f), -0.72f, -0.95f, 1.7f, 0.72f, -0.95f, 1.7f, 0.7f, 0.25f, 1.68f, -0.7f, 0.25f, 1.68f)
+        // Tail lights
+        for (a in floatArrayOf(-0.68f, 0.68f))
+            quad(0xFFFF3B30.toInt(), a - 0.24f, -2.27f, 0.72f, a + 0.24f, -2.27f, 0.72f, a + 0.24f, -2.25f, 0.92f, a - 0.24f, -2.25f, 0.92f)
+    }
+
+    /** What is coming up, in order, along the foot of the screen. */
+    private fun coming(c: android.graphics.Canvas, signs: List<Pair<Float, RoadSign>>, turnIn: Double?, turn: String, accent: Int, settings: AppSettings) {
+        val items = ArrayList<Triple<Double, String, Int>>()
+        for ((f, sign) in signs) {
+            val stop = sign.kind == "stop"
+            items.add(Triple(f.toDouble(), if (stop) "Stop" else "Light", if (stop) 0xFFFF4D43.toInt() else 0xFFFFC14D.toInt()))
+        }
+        if (turnIn != null) items.add(Triple(turnIn, turn, accent))
+        if (items.isEmpty()) return
+        items.sortBy { it.first }
+        val words = items.take(3).map { it.second + "  " + NavRepo.distanceText(it.first, settings) to it.third }
+        text.textSize = 14f * dp; text.textAlign = Paint.Align.LEFT
+        val gap = 24f * dp
+        var wide = gap * (words.size - 1) + 32f * dp
+        for (word in words) wide += text.measureText(word.first) + 16f * dp
+        var x = (w - wide) / 2
+        val y = h - 112f * dp
+        fill.color = 0xEB0A0D13.toInt()
+        c.drawRoundRect(x, y - 19f * dp, x + wide, y + 19f * dp, 19f * dp, 19f * dp, fill)
+        x += 16f * dp
+        words.forEachIndexed { i, (label, color) ->
+            fill.color = color; c.drawCircle(x + 5f * dp, y, 5f * dp, fill)
+            text.color = if (i == 0) -1 else 0xFFAAB4C4.toInt()
+            c.drawText(label, x + 16f * dp, y + 5f * dp, text)
+            x += text.measureText(label) + 16f * dp + gap
         }
     }
 
-    /** The nose of the car, so it reads as sitting inside it. */
-    private fun hood(c: android.graphics.Canvas, accent: Int) {
-        path.rewind()
-        path.moveTo(w * 0.18f, h)
-        path.quadTo(w * 0.28f, h * 0.87f, w * 0.5f, h * 0.855f)
-        path.quadTo(w * 0.72f, h * 0.87f, w * 0.82f, h)
-        path.close()
-        fill.color = 0xF20B0E13.toInt()
-        c.drawPath(path, fill)
-        stroke.color = (accent and 0x00FFFFFF) or (0x66 shl 24); stroke.strokeWidth = h * 0.004f
-        c.drawPath(path, stroke)
-    }
+    private companion object { const val MAX = 96 }
 }
