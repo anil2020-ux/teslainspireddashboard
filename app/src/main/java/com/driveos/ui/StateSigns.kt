@@ -19,7 +19,7 @@ internal val STATE_SIGNS: Map<String, StateSign> = mapOf(
     "DE" to StateSign(SignShape.OVAL, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
     "FL" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.225f, 0.300f, 0.200f),
     "GA" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFF000000, 0.150f, 0.200f, 0.250f, 0.200f),
-    "HI" to StateSign(SignShape.TRIANGLE, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
+    "HI" to StateSign(SignShape.TRIANGLE, 0xFFFFFFFF, 0xFF000000, 0.250f, 0.250f, 0.420f, 0.130f),
     "IA" to StateSign(SignShape.PILL, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
     "ID" to StateSign(SignShape.IMAGE, 0xFFFFFFFF, 0xFFFFFFFF, 0.275f, 0.075f, 0.075f, 0.450f),
     "IL" to StateSign(SignShape.RECT, 0xFFFFFFFF, 0xFF000000, 0.100f, 0.100f, 0.150f, 0.150f),
