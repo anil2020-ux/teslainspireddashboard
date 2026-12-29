@@ -99,7 +99,10 @@ awake() { echo "$1: $(adb shell dumpsys power | grep -m1 mWakefulness= | tr -d '
 ( for i in $(seq 0 25); do adb emu geo fix -97.7431 30.2672 150 9 4 >/dev/null; sleep 1; done ) &
 DRIFT=$!
 sleep 3
+adb logcat -c
 adb shell dumpsys battery unplug; sleep 16; awake unplugged
+adb shell dumpsys battery | grep -E "powered|status" >> shots/power.txt
+adb logcat -d | grep -iE "lockNow|Going to sleep|Waking up|PowerManagerService|com.driveos" | tail -40 >> shots/power.txt
 kill $DRIFT 2>/dev/null || true
 adb shell dumpsys battery set ac 1; sleep 4; awake plugged
 adb shell wm dismiss-keyguard; sleep 4; shot power-back
