@@ -29,6 +29,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -167,7 +170,10 @@ private fun SecretRow(title: String, note: String, value: String, onSave: (Strin
         Modifier.fillMaxWidth().padding(bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Input(text, "Paste your key here", Modifier.weight(1f), password = true, onDone = save) { text = it }
+        // Ready to paste straight away
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        Input(text, "Paste your key here", Modifier.weight(1f).focusRequester(focus), password = true, onDone = save) { text = it }
         Btn("Save", background = LocalAccent.current, color = C.onAccent) { save() }
         Btn("Cancel") { text = ""; editing = false }
     }

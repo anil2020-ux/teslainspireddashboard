@@ -30,11 +30,11 @@ PARKED=$!
 sleep 8
 dt 730 40; shot set-alerts
 for t in "Map" "Car marker" "Display" "API keys" "Compatibility" "About" "Drivers"; do tapText "$t"; shot "set-$(echo $t | tr ' ' '-')"; done
-tapText "API keys"; tapText "Add key"; adb shell input text not-a-real-key; sleep 1; shot set-key-typing; tapText "Save"; shot set-key-saved; tapText "Remove"; tapText "Tap again to remove"
+tapText "API keys"; tapText "Add key"; sleep 1; adb shell input text not-a-real-key; sleep 2; shot set-key-typing; tapText "Save"; shot set-key-saved; tapText "Remove"; tapText "Tap again to remove"
 tapText "Vehicle"; shot vehicle
 tapText "Edit gas"; shot fuel
 tapText "Full"; tapText "Save"; shot gas-saved
-adb shell dumpsys battery set level 76; tap 740 366; adb shell input text 118110; sleep 2; adb shell input keyevent 66; sleep 2; shot odo-typed
+adb shell dumpsys battery set level 76; tap 740 472; adb shell input text 118110; sleep 2; adb shell input keyevent 66; sleep 2; shot odo-typed
 dt 227 40; sleep 3; shot gas-card
 kill $PARKED 2>/dev/null || true
 pkill -f "emu geo fix" || true; kill %1 2>/dev/null || true
