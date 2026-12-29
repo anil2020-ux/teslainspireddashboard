@@ -577,8 +577,15 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         }
     }
 
+    var eyeReady by remember { mutableStateOf(false) }
+    val pinned by MapAddress.selected.collectAsStateWithLifecycle()
+    // Looking around the map, choosing a route or a pinned place always shows the map itself
+    val eye = s.driverView && follow && choosing == null && pinned == null && fix != null
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        val m = map
+        val accent = LocalAccent.current
+        if (eye && m != null) DriverView(m, night, route, { lastBearing[0] }, accent) { eyeReady = it }
         // Soft shade at the edges so the cards melt into the map
         val right by animateFloatAsState(if (panelOpen) 0.7f else 0f, tween(300), label = "shade")
         Canvas(Modifier.fillMaxSize()) {
@@ -592,7 +599,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         val px by MapUi.markerPx.collectAsStateWithLifecycle()
         val rot by MapUi.markerRotation.collectAsStateWithLifecycle()
         val p = px
-        if (p != null && fix != null) {
+        if (p != null && fix != null && !(eye && eyeReady)) {
             val box = 140.dp
             val half = with(density) { box.toPx() / 2 }
             Marker(
@@ -603,7 +610,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                     .rotate(rot),
             )
         }
-        parkedPx?.let { parked ->
+        parkedPx?.takeUnless { eye && eyeReady }?.let { parked ->
             Icon(Ic.pin, "Parked car", tint = LocalAccent.current, modifier = Modifier.offset { IntOffset((parked.x - 16.dp.toPx()).roundToInt(), (parked.y - 32.dp.toPx()).roundToInt()) }.size(32.dp))
         }
     }

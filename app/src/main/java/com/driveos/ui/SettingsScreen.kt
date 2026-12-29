@@ -355,6 +355,9 @@ private fun MapTab(s: AppSettings) {
         SettingRow("Direction") {
             Pills(listOf("Heading up" to true, "North up" to false), s.headingUp) { v -> Prefs.update { it.copy(headingUp = v) } }
         }
+        SettingRow("Driver's view", "See the road ahead from your seat") {
+            Toggle(s.driverView, "Driver's view") { on -> Prefs.update { it.copy(driverView = on) } }
+        }
         SettingRow("Immersive navigation", "Lower 3D view while you follow directions") {
             Toggle(s.immersiveNavigation, "Immersive navigation") { on -> Prefs.update { it.copy(immersiveNavigation = on) } }
         }

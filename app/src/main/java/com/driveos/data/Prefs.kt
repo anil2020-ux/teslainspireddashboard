@@ -43,6 +43,7 @@ data class AppSettings(
     val mapTheme: String = "Auto",    // Day, Night, Auto
     val zoomWithSpeed: Boolean = true,
     val immersiveNavigation: Boolean = false,
+    val driverView: Boolean = true,      // the road seen from the driver's seat
     val mapZoom: Float = 0f,          // set with the + and - buttons on the map
     val traffic: Boolean = false,
     val tomtomKey: String = "",
@@ -182,6 +183,7 @@ object Prefs {
             mapTheme = me.getString("mapTheme2", d.mapTheme) ?: d.mapTheme,
             zoomWithSpeed = me.getBoolean("zoomWithSpeed", d.zoomWithSpeed),
             immersiveNavigation = me.getBoolean("immersiveNavigation", d.immersiveNavigation),
+            driverView = me.getBoolean("driverView", d.driverView),
             mapZoom = me.getFloat("mapZoom", d.mapZoom),
             traffic = me.getBoolean("traffic", !sp.getString("tomtomKey", "").isNullOrBlank()),
             tomtomKey = sp.getString("tomtomKey", d.tomtomKey) ?: d.tomtomKey,
@@ -254,6 +256,7 @@ object Prefs {
             .putString("mapTheme2", s.mapTheme)
             .putBoolean("zoomWithSpeed", s.zoomWithSpeed)
             .putBoolean("immersiveNavigation", s.immersiveNavigation)
+            .putBoolean("driverView", s.driverView)
             .putFloat("mapZoom", s.mapZoom)
             .putBoolean("traffic", s.traffic)
             .putString("musicSource", s.musicSource)

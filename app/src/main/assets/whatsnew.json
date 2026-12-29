@@ -1,5 +1,13 @@
 [
   {
+    "code": 33,
+    "name": "0.11.0",
+    "features": [
+      "Driver's view: see the road ahead from your seat, with buildings passing on both sides",
+      "Tap the car button on the map to switch between driver's view and the map"
+    ]
+  },
+  {
     "code": 32,
     "name": "0.10.12",
     "features": [

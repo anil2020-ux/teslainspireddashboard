@@ -533,6 +533,11 @@ private fun MapButtons(clean: Boolean, modifier: Modifier, onSearch: () -> Unit)
     val follow by MapUi.follow.collectAsStateWithLifecycle()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         IconBtn(Ic.search, "Search destination", glass = true) { onSearch() }
+        val eye = Prefs.settings.collectAsStateWithLifecycle().value.driverView
+        IconBtn(Ic.car, if (eye) "Show the map" else "Driver's view", glass = true, tint = if (eye) LocalAccent.current else C.text) {
+            MapUi.follow.value = true
+            Prefs.update { it.copy(driverView = !eye) }
+        }
         AnimatedVisibility(!clean || !follow) {
             IconBtn(Ic.target, "Recenter on car", glass = true, tint = if (follow) LocalAccent.current else C.text) { MapUi.follow.value = true }
         }
