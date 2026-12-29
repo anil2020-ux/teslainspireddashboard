@@ -182,7 +182,6 @@ class DriveService : Service(), LocationListener {
     private val incidentWarnings = IncidentWarnings()
 
     private fun useFix(fix: Fix) {
-        CarFeaturesRepo.onFix(this, fix)
         TripTracker.onFix(this, fix)
         NavRepo.onFix(fix)
         Landmarks.update(scope)
@@ -261,6 +260,7 @@ class DriveService : Service(), LocationListener {
             override fun onReceive(context: Context, intent: Intent) {
                 val s = Prefs.settings.value
                 if (intent.action == Intent.ACTION_POWER_CONNECTED) {
+                    TripTracker.connected()
                     if (s.screenWithPower) {
                         wakeGps()
                         PowerScreen.wake(applicationContext)
@@ -271,6 +271,7 @@ class DriveService : Service(), LocationListener {
                     // A plug that shakes loose on the road must not black out the map or cut the song
                     val fix = DriveState.fix.value
                     val moving = fix != null && System.currentTimeMillis() - fix.time < 5_000 && fix.mph > 8
+                    TripTracker.disconnected(applicationContext, moving)
                     if (moving || PhoneRepo.call.value != null) return
                     if (s.musicWithPower) MediaRepo.pause()
                     if (!s.screenWithPower) return

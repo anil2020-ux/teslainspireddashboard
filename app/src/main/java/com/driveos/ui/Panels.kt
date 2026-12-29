@@ -6,6 +6,9 @@ import com.driveos.service.NowPlaying
 import androidx.activity.compose.BackHandler
 import android.content.ContentValues
 import android.os.Build
+import android.app.DatePickerDialog
+import androidx.compose.runtime.DisposableEffect
+import java.time.LocalDate
 import android.provider.MediaStore
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
@@ -489,8 +492,8 @@ fun TripsPanel(s: AppSettings) {
 
     val moving = carMoving()
     val price = context.gasPrice()
-    fun cost(miles: Double) = if (price > 0 && s.mpg > 0) "$%.2f".format(miles / s.mpg * price) else "—"
-    LaunchedEffect(Unit) { TripsRepo.refresh() }
+    fun cost(gallons: Double) = if (price > 0) "$%.2f".format(gallons * price) else "—"
+    LaunchedEffect(s.mpg) { TripsRepo.refresh() }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Column(Modifier.width(396.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PanelTitle("Trips", VehicleMath.odometer(s, sum.totalMiles)?.let { "Odometer  " + Fmt.dist(it, s, 0) })
@@ -516,18 +519,40 @@ fun TripsPanel(s: AppSettings) {
                 }
             }
             listOf(Triple("This week", sum.week, sum.weekDriveSec),
-                Triple("This month", sum.month, sum.monthDriveSec)).forEach { (label, miles, seconds) ->
+                Triple("This month", sum.month, sum.monthDriveSec)).forEachIndexed { index, (label, miles, seconds) ->
                 Tile(Modifier.fillMaxWidth()) {
                     PanelTitle(label, hm(seconds))
-                    T("${Fmt.dist(miles, s)}   ·   ${cost(miles)}", 20, weight = FontWeight.SemiBold)
+                    T("${Fmt.dist(miles, s)}   ·   ${cost(if (index == 0) sum.weekGallons else sum.monthGallons)}", 20, weight = FontWeight.SemiBold)
                 }
             }
             ParkingDistance(s)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            var selection by rememberSaveable { mutableStateOf<String?>(null) }
+            val day = selection?.let { LocalDate.parse(it) }
+            var picking by remember { mutableStateOf(false) }
+            LaunchedEffect(moving) { if (moving) picking = false }
+            if (picking && !moving) {
+                DisposableEffect(Unit) {
+                    val initial = day ?: LocalDate.now()
+                    val dialog = DatePickerDialog(context, android.R.style.Theme_Material_Dialog_Alert,
+                        { _, y, m, d -> selection = LocalDate.of(y, m + 1, d).toString() },
+                        initial.year, initial.monthValue - 1, initial.dayOfMonth)
+                    dialog.datePicker.maxDate = System.currentTimeMillis()
+                    dialog.setOnDismissListener { picking = false }
+                    dialog.show()
+                    onDispose { dialog.dismiss() }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                T("Drive history", 26, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (!moving) Btn("Export CSV", Modifier.width(150.dp), height = 54.dp) {
+                T("Drive history", 24, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (!moving) {
+                    if (day != null) Btn("All trips", Modifier.width(110.dp), height = 54.dp) { selection = null }
+                    Spacer(Modifier.width(8.dp))
+                    Btn(day?.toString() ?: "Calendar", Modifier.width(158.dp), height = 54.dp) { picking = true }
+                    Spacer(Modifier.width(8.dp))
+                }
+                if (!moving) Btn("Export all", Modifier.width(130.dp), height = 54.dp) {
                     scope.launch {
                         val where = withContext(Dispatchers.IO) { runCatching { saveTrips(context) }.getOrNull() }
                         context.toast(if (where != null) "Trips saved to $where" else "Couldn't save the file")
@@ -538,21 +563,29 @@ fun TripsPanel(s: AppSettings) {
                 T("Park to review individual drives.", 18, C.dim)
                 return@Column
             }
-            val history by produceState<List<com.driveos.data.Trip>?>(null, sum) {
-                value = withContext(Dispatchers.IO) { TripsRepo.all() }
+            val history by produceState<List<com.driveos.data.Trip>?>(null, sum, day, s.mpg) {
+                value = null
+                value = withContext(Dispatchers.IO) { if (day == null) TripsRepo.all() else TripsRepo.onDay(day) }
             }
-            T(if (price > 0) "Fuel estimates at $%.3f/gal and %.1f mpg".format(price, s.mpg)
-                else "Set a gas price in Settings → Vehicle to estimate costs.", 15, C.dim)
-            TripLine(listOf("Departure", "Distance", "Drive time", "Avg speed", "Est. gas"), true)
             val rows = history
+            fun fuel(gal: Double) = "%.2f gal".format(gal)
+            if (day != null && rows != null) {
+                val gas = rows.sumOf { it.gallons }
+                T(listOf(if (rows.size == 1) "1 trip" else "${rows.size} trips",
+                    Fmt.dist(rows.sumOf { it.miles }, s), hm(rows.sumOf { it.elapsedSec }),
+                    fuel(gas), cost(gas)).joinToString("   ·   "), 19, LocalAccent.current)
+            }
+            T("Fuel estimated from MPG. Older trips use current MPG. " +
+                if (price > 0) "Costs at $%.3f/gal.".format(price) else "Set gas price in Vehicle.", 14, C.dim)
+            TripLine(listOf("Departure", "Distance", "Duration", "Avg speed", "Est. fuel", "Est. cost"), true)
             if (rows == null) T("Loading drives…", 16, C.dim)
-            else if (rows.isEmpty()) T("Your first drive will appear here.", 16, C.dim)
+            else if (rows.isEmpty()) T(if (day == null) "Your first drive will appear here." else "No trips started on this date.", 16, C.dim)
             else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(rows, key = { it.id }) { t ->
                     val stamp = DateFormat.format(if (s.clock24) "MMM d, yyyy  HH:mm" else "MMM d, yyyy  h:mm a", Date(t.start))
                     val avg = if (t.movingSec == 0L) "—" else
                         Fmt.speed((t.miles * 3600 / t.movingSec).toFloat(), s) + " " + Fmt.speedUnit(s)
-                    TripLine(listOf(stamp.toString(), Fmt.dist(t.miles, s), hm(t.movingSec), avg, cost(t.miles)))
+                    TripLine(listOf(stamp.toString(), Fmt.dist(t.miles, s), hm(t.elapsedSec), avg, fuel(t.gallons), cost(t.gallons)))
                 }
             }
         }
@@ -590,10 +623,10 @@ private fun saveTrips(c: android.content.Context): String {
 private fun tripsCsv(): String {
     val f = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
     return buildString {
-        append("start,end,miles,driving_minutes,top_mph\n")
+        append("start,end,miles,driving_minutes,top_mph,elapsed_seconds,estimated_gallons\n")
         TripsRepo.all().forEach { t ->
             append("${f.format(Date(t.start))},${f.format(Date(t.end))},")
-            append("%.2f,%.1f,%.0f\n".format(Locale.US, t.miles, t.movingSec / 60.0, t.maxMph))
+            append("%.2f,%.1f,%.0f,%d,%.4f\n".format(Locale.US, t.miles, t.movingSec / 60.0, t.maxMph, t.elapsedSec, t.gallons))
         }
     }
 }

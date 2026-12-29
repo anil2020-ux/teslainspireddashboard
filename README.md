@@ -37,6 +37,22 @@ Starting guidance requests forecasts for up to seven points along the active rou
 
 Open-Meteo receives the current forecast coordinates and, during navigation, sampled route coordinates rounded to three decimal places. Android's location provider may use a network service for place names. No new API key is required. Route weather refreshes every ten minutes while connected and expires after twenty minutes. The app clears route weather when guidance ends or a new route replaces the old one.
 
+## Ignition and trip history
+
+On a tablet wired to switched power, DriveOS uses Android's external power events as the ignition signal. The screen and music power switches are independent. Battery-only devices still use automatic stop detection.
+
+- A drive requires a GPS speed of at least 5 mph to start, two accepted movement intervals and at least 0.1 mile. An idle power cycle leaves the previous parking spot and trip history alone.
+- The tracker updates one row during the drive, roughly every 15 seconds while moving and at a stop. A stop also provides a recovery point if the unit shuts down abruptly. Disconnecting power while stopped finalizes the drive and shows the parking spot. A loose cable at speed defers completion until a stop or reconnection. A hard power cut can lose readings since the last checkpoint.
+- While parked, open **Trips → Calendar**. Trips belong to the local date they started, even across midnight. Duration includes intermediate stops and excludes waiting after the final stop. Average speed uses moving time. **All trips** clears the filter. **Export all** writes the entire history to CSV without parking coordinates.
+- Gallons are estimated from distance and the MPG setting at departure. Existing records without stored fuel estimates use current MPG. Costs use the current price per gallon.
+
+### Head unit checks
+
+1. Note the existing trip count and parking spot. Cycle ignition without moving. Both should stay unchanged.
+2. Drive beyond the minimum, stop for several minutes with power on, then continue. Park and turn off the ignition. Verify one drive and the final spot after restart.
+3. Check the date totals against the CSV. Change MPG and confirm the new trip retains its gallons. Select an empty date and return to all trips.
+4. With a passenger observing, confirm that moving hides the calendar and history.
+
 ## Smart map handoff for Claude
 
 ### Scope and branch
