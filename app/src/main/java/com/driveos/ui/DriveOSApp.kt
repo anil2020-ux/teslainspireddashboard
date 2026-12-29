@@ -82,6 +82,7 @@ import com.driveos.data.TripsRepo
 import com.driveos.data.VehicleMath
 import com.driveos.service.SystemInfo
 import com.driveos.service.WeatherRepo
+import com.driveos.service.MapAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -144,6 +145,11 @@ private fun Home(s: AppSettings) {
 
     // A launcher never closes on Back
     val nav by NavRepo.nav.collectAsStateWithLifecycle()
+    val selectedPin by MapAddress.selected.collectAsStateWithLifecycle()
+    LaunchedEffect(selectedPin) { if (selectedPin != null) screen = Screen.MAP }
+    LaunchedEffect(screen,movingNow) {
+        if (movingNow || screen != Screen.MAP) MapAddress.selected.value = null
+    }
     val asking by Drivers.asking.collectAsStateWithLifecycle()
     val previewing by NavRepo.preview.collectAsStateWithLifecycle()
     LaunchedEffect(previewing?.dest) { if (previewing != null) screen = Screen.MAP }
@@ -198,6 +204,9 @@ private fun Home(s: AppSettings) {
                     if (!wide) RouteTools(n, s, Modifier.align(Alignment.BottomStart)
                         .padding(start = 426.dp, bottom = 100.dp).width(286.dp)) { screen = Screen.SEARCH }
                     MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
+                }
+                if (screen == Screen.MAP && !movingNow && choosing == null) selectedPin?.let {
+                    MapAddressCard(it,Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp).width(404.dp))
                 }
                 MapCredit(
                     s,

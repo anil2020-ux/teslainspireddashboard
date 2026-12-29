@@ -16,6 +16,7 @@ internal class LocalRoads(raw: String, val box: RoadBox) {
     private val nodes = HashMap<Long, Node>()
     private val rules = HashMap<Long, MutableList<Rule>>()
     private val blocked = HashSet<Long>()
+    private val addresses = mutableListOf<Place>()
     private val places = mutableListOf<Place>()
     private val scale = cos(Math.toRadians(box.lat)) * 111320
     private fun distance(a: Node, b: Node) = hypot((a.lat-b.lat)*111320, (a.lon-b.lon)*scale)
@@ -86,8 +87,19 @@ internal class LocalRoads(raw: String, val box: RoadBox) {
             else -> a
         }
         val name = t.optString("name").ifBlank { address.ifBlank { category } }
+        if (t.optString("addr:street").isNotBlank()) {
+            val line = listOf(t.optString("addr:housenumber"), t.optString("addr:street")).filter { it.isNotBlank() }.joinToString(" ")
+            val detail = listOf(line,t.optString("addr:city"),t.optString("addr:state"),t.optString("addr:postcode"))
+                .filter { it.isNotBlank() }.joinToString(", ")
+            addresses += Place(if (t.optString("addr:housenumber").isBlank()) "" else t.optString("name"),detail,lat,lon)
+        }
         if (name.isNotBlank()) places += Place(name,
             listOf(category, address, "Offline").filter { it.isNotBlank() && it != name }.joinToString(" · "), lat, lon)
+    }
+
+    fun addresses(pin: MapPin) = addresses.mapNotNull { p ->
+        val distance = pin.distance(p.lat,p.lon)
+        if (distance > 100) null else MapAddress.Result(p.name,p.detail,distance,p.name.isNotBlank())
     }
 
     fun search(q: String): List<Place> {

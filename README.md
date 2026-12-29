@@ -37,6 +37,35 @@ Starting guidance requests forecasts for up to seven points along the active rou
 
 Open-Meteo receives the current forecast coordinates and, during navigation, sampled route coordinates rounded to three decimal places. Android's location provider may use a network service for place names. No new API key is required. Route weather refreshes every ten minutes while connected and expires after twenty minutes. The app clears route weather when guidance ends or a new route replaces the old one.
 
+## Tap a business or map location for its address
+
+### How to use it
+
+1. While parked, pan to any town. You can browse Austin while the tablet is in San Marcos. The lookup uses the place you select, even when it is far from the car.
+2. Tap a visible business logo, name or point-of-interest dot. DriveOS uses the business marker's geographic coordinates. For an unmarked building or street, zoom in to street level (zoom 15 or higher) and tap the point. Long-press to select a point at any zoom.
+3. A blue dot marks the selection. The card shows the name, then the address when available. Tap **Close** or use Back to dismiss it. Tap another location to replace it.
+4. Tap **Directions** to see route options from the car to the selected point. The destination keeps the original coordinates even if the displayed address belongs to a nearby building. Wait for the address before tapping Directions if you want it in the route preview and recent places. Directions is available immediately with coordinates while lookup is pending.
+
+### What the card means
+
+| Display | Meaning |
+| --- | --- |
+| Business name and numbered address | The closest provider or downloaded record with a matching name and a numbered street address within 100 metres. A match does not verify a storefront, suite or driveway. |
+| **Near ·** followed by an address or street | A nearby result within 50 metres. This is an approximation, including when you pin an unmarked spot. |
+| **Address unavailable** and coordinates | No suitable result. You can still route to those coordinates when routing data is available. |
+
+Records can omit the house number, locality, state or postal code. DriveOS displays available fields. Tapping a blank space below zoom 15 keeps the existing dashboard peek action. Selection is disabled while moving or choosing routes. Opening a card alone does not start navigation or save a recent destination.
+
+### Data sources and implementation
+
+- `ui/MapLayer.kt` and `ui/MapAddressCard.kt` query the rendered brand, name and POI layers. A label can extend away from its marker, so the feature geometry takes priority over the finger position. `ui/DriveOSApp.kt` displays the card and dismisses it when driving resumes. `ui/NavUi.kt` shows destination details in the route chooser.
+- `service/MapAddress.kt` ranks candidates using the selected coordinates and compares names without case, punctuation or spacing. Online lookups can send the selected coordinates and business name to TomTom when a key is configured, then Photon if needed. Photon uses OpenStreetMap data and works without a TomTom key. The lookup does not need the car's GPS position. Each card owns its own asynchronous lookup so an earlier result cannot replace a newer selection.
+- `service/OfflineAreas.kt` and `service/LocalRoads.kt` look for address tags in saved areas that contain the selected point. Offline coverage varies. A cached map image alone cannot supply address records.
+
+### Checks on the tablet
+
+Try a distant chain restaurant, a second branch of the same chain, a street without a label, and two taps in quick succession. Verify the selected dot and address change together. Check a downloaded area in airplane mode and compare it to a point outside coverage. Confirm that Close leaves existing guidance alone and Directions previews the selected point.
+
 ## Departure, replay and home farewell
 
 Each driver can turn these features on or off in **Settings → Vehicle**. All three are enabled by default.

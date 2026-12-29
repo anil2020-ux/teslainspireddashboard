@@ -29,7 +29,7 @@ import com.driveos.service.NavRepo
 import com.driveos.service.RoadIncidents
 import com.driveos.service.Route
 import com.driveos.service.CarFeaturesRepo
-import com.driveos.service.Place
+import com.driveos.service.MapAddress
 import com.driveos.service.Turn
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
@@ -176,12 +176,14 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             m.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) MapUi.follow.value = false
             }
-            m.addOnMapLongClickListener { p ->
-                NavRepo.start(Place("Pinned spot", "%.4f, %.4f".format(p.latitude, p.longitude), p.latitude, p.longitude))
-                MapUi.follow.value = true
-                true
+            m.addOnMapLongClickListener { p -> selectAddress(m,p,true) }
+            m.addOnMapClickListener { p ->
+                if (selectAddress(m,p,false)) true else {
+                    MapAddress.selected.value = null
+                    MapUi.peek.value++
+                    false
+                }
             }
-            m.addOnMapClickListener { MapUi.peek.value++; false }
             m.addOnCameraMoveListener { updateMarker(m) }
             m.addOnCameraIdleListener { updateMarker(m) }
             map = m
@@ -225,6 +227,10 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
                 val labels = style.layers.firstOrNull { it is SymbolLayer }
                 if (labels != null) style.addLayerBelow(layer, labels.id) else style.addLayer(layer)
             }
+            style.addSource(GeoJsonSource("selected-place"))
+            style.addLayer(CircleLayer("selected-place-dot","selected-place").withProperties(
+                PropertyFactory.circleRadius(8f), PropertyFactory.circleColor(0xFF237BEB.toInt()),
+                PropertyFactory.circleStrokeColor(0xFFFFFFFF.toInt()), PropertyFactory.circleStrokeWidth(3f)))
             style.addSource(GeoJsonSource("alt"))
             style.addSource(GeoJsonSource("route"))
             style.addImage("route-chevron", routeChevron(density.density, mono))
@@ -379,6 +385,14 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     LaunchedEffect(map, styled) {
         if (logos.isEmpty()) logos = withContext(Dispatchers.IO) { BrandLogos.load(context.applicationContext, density.density) }
         map?.style?.takeIf { it.isFullyLoaded }?.let { BrandLogos.show(it, logos) }
+    }
+
+    val pin by MapAddress.selected.collectAsStateWithLifecycle()
+    LaunchedEffect(map,styled,pin) {
+        val source = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("selected-place") ?: return@LaunchedEffect
+        val point = pin
+        if (point == null) source.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>()))
+        else source.setGeoJson(Point.fromLngLat(point.lon,point.lat))
     }
 
     val incidents by RoadIncidents.signs.collectAsStateWithLifecycle()

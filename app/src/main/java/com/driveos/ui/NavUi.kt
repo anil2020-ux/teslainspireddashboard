@@ -241,6 +241,7 @@ fun RouteChooser(p: Preview, s: AppSettings, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         T(p.dest.name, 22, weight = FontWeight.SemiBold, maxLines = 1)
+        if (p.dest.detail.isNotBlank()) T(p.dest.detail, 16, C.dim, maxLines = 3)
         if (p.options.isEmpty()) T(p.error ?: "Finding routes", 15, C.dim)
         val quickest = p.options.minOfOrNull { it.seconds } ?: 0.0
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

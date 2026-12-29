@@ -68,6 +68,9 @@ internal object OfflineAreas {
         return LocalRoads(File(dir, "${a.id}.roads").readText(), a.box).also { cached = a.id to it }
     }
 
+    fun addresses(pin: MapPin) = saved.value.filter { it.box.contains(pin.lat,pin.lon) }
+        .flatMap { runCatching { graph(it).addresses(pin) }.getOrDefault(emptyList()) }
+
     fun search(q: String) = saved.value.flatMap { runCatching { graph(it).search(q) }.getOrDefault(emptyList()) }
 
     fun route(f: Fix, dest: Place, tolls: Boolean): Route? {
