@@ -33,7 +33,14 @@ async function call(name, args) {
 }
 
 const day = matchMedia('(prefers-color-scheme: light)').matches;
-const map = new maplibregl.Map({ container: 'map', style: day ? 'map_day.json' : 'map_black.json', center: [-98.35, 39.5], zoom: 3, pitch: 55, attributionControl: { compact: true } });
+// A phone that can't draw the 3D map (old, or with graphics turned off) still gets the address and distance
+let map;
+try {
+  map = new maplibregl.Map({ container: 'map', style: day ? 'map_day.json' : 'map_black.json', center: [-98.35, 39.5], zoom: 3, pitch: 55, attributionControl: { compact: true } });
+} catch (e) {
+  map = null;
+  document.getElementById('map').innerHTML = '<p style="padding:45% 30px;text-align:center;color:#B4BCC6">This browser can’t draw the map. The address and distance still work.</p>';
+}
 
 let car = null, carMarker = null, meMarker = null, me = null, watch = null, follow = true, names = {}, popup = null;
 let road = null, roadAt = 0;
@@ -103,21 +110,22 @@ $('track').onclick = () => {
   watch = navigator.geolocation.watchPosition(p => {
     const first = !me;
     me = { lat: p.coords.latitude, lon: p.coords.longitude };
-    if (!meMarker) { const el = document.createElement('div'); el.className = 'me'; meMarker = new maplibregl.Marker({ element: el }).setLngLat([me.lon, me.lat]).addTo(map); }
-    meMarker.setLngLat([me.lon, me.lat]);
+    if (map && !meMarker) { const el = document.createElement('div'); el.className = 'me'; meMarker = new maplibregl.Marker({ element: el }).setLngLat([me.lon, me.lat]).addTo(map); }
+    if (meMarker) meMarker.setLngLat([me.lon, me.lat]);
     $('shareRow').classList.remove('hidden');
-    if (first && car) { follow = false; map.fitBounds(new maplibregl.LngLatBounds().extend([car.lon, car.lat]).extend([me.lon, me.lat]), { padding: 120, maxZoom: 16, pitch: 0 }); }
+    if (first && car && map) { follow = false; map.fitBounds(new maplibregl.LngLatBounds().extend([car.lon, car.lat]).extend([me.lon, me.lat]), { padding: 120, maxZoom: 16, pitch: 0 }); }
     measure(); tellCar();
   }, () => { $('status').textContent = 'Location was not allowed.'; $('track').onclick(); }, { enableHighAccuracy: true, maximumAge: 5000 });
 };
 $('showMe').onchange = tellCar;
-$('follow').onclick = () => { follow = true; if (car) map.easeTo({ center: [car.lon, car.lat], zoom: 16.5, pitch: 55 }); };
+$('follow').onclick = () => { follow = true; if (car && map) map.easeTo({ center: [car.lon, car.lat], zoom: 16.5, pitch: 55 }); };
 $('ask').onclick = async () => {
   $('ask').disabled = true;
   try { await call('view_request', { p_id: linkId }); $('status').textContent = 'Asked. It opens when they allow it.'; }
   catch (e) { $('status').textContent = 'No internet. Try again.'; $('ask').disabled = false; }
 };
-map.on('dragstart', () => follow = false);
+if (map) map.on('dragstart', () => follow = false);
+window.addEventListener('error', e => { $('status').textContent = 'Something went wrong: ' + e.message; });
 
 function show(id, yes) { $(id).classList.toggle('hidden', !yes); }
 
@@ -151,12 +159,14 @@ async function refresh() {
   }
   const first = !car;
   car = next;
-  if (!carMarker) carMarker = new maplibregl.Marker({ element: carElement(car.color || '#E5484D'), rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([car.lon, car.lat]).addTo(map);
-  carMarker.setLngLat([car.lon, car.lat]).setRotation(car.hd || 0);
-  if (first) map.jumpTo({ center: [car.lon, car.lat], zoom: 16.5 });
-  else if (follow) map.easeTo({ center: [car.lon, car.lat], duration: 2500, easing: t => t });
+  if (map) {
+    if (!carMarker) carMarker = new maplibregl.Marker({ element: carElement(car.color || '#E5484D'), rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([car.lon, car.lat]).addTo(map);
+    carMarker.setLngLat([car.lon, car.lat]).setRotation(car.hd || 0);
+    if (first) map.jumpTo({ center: [car.lon, car.lat], zoom: 16.5 });
+    else if (follow) map.easeTo({ center: [car.lon, car.lat], duration: 2500, easing: t => t });
+  }
   if (popup && popup.isOpen()) showPlace();
-  $('status').textContent = data.age > 45 ? `Last seen ${duration(data.age)} ago` : car.mph > 2 ? `Driving, ${car.mph} mph` : 'Stopped';
+  $('status').textContent = (data.age > 45 ? `Last seen ${duration(data.age)} ago` : car.mph > 2 ? `Driving, ${car.mph} mph` : 'Stopped') + (map || !car.at ? '' : ' near ' + car.at);
   measure();
 }
 
