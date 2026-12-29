@@ -26,7 +26,8 @@ async function seal(value) {
   return text64(all);
 }
 async function call(name, args) {
-  const r = await fetch(API + name, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+  const stop = new AbortController(); setTimeout(() => stop.abort(), 12000);
+  const r = await fetch(API + name, { signal: stop.signal, method: 'POST', headers: { apikey: PUBLIC_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const body = await r.text();
   return body ? JSON.parse(body) : null;
@@ -126,14 +127,17 @@ $('ask').onclick = async () => {
 };
 if (map) map.on('dragstart', () => follow = false);
 window.addEventListener('error', e => { $('status').textContent = 'Something went wrong: ' + e.message; });
+window.addEventListener('unhandledrejection', e => { $('status').textContent = 'Something went wrong: ' + (e.reason && e.reason.message || e.reason); });
 
 function show(id, yes) { $(id).classList.toggle('hidden', !yes); }
 
+let loaded = false;
 async function refresh() {
-  if (document.hidden) return;
+  if (document.hidden && loaded) return;
   let data;
   try { data = await call('view_link', { p_id: linkId }); }
-  catch (e) { $('status').textContent = 'No connection. Trying again…'; return; }
+  catch (e) { $('status').textContent = 'No connection. Trying again… (' + (e.name === 'AbortError' ? 'timed out' : e.message) + ')'; return; }
+  loaded = true;
   if (data.gone) {
     $('title').textContent = 'This link is off'; $('status').textContent = 'Ask for a new one.';
     ['track', 'follow', 'ask', 'numbers', 'shareRow'].forEach(i => show(i, false));
