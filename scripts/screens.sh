@@ -23,7 +23,12 @@ tapText() { read X Y < <(adb exec-out uiautomator dump /dev/tty 2>/dev/null | py
 import re,sys
 m=re.search(r'text=\"$1\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(0,0)"); echo "$1 at $X $Y" >> shots/taps.txt; tap $X $Y; }
 rt 55 103; shot music-full; tapText "Lyrics"; shot music-plain; rt 63 111
-dt 652 40; shot set-alerts
+# Settings only opens when parked
+kill %1 2>/dev/null || true; pkill -f "emu geo fix" || true
+( for i in $(seq 0 200); do adb emu geo fix -97.7431 30.2900 150 9 0 >/dev/null; sleep 1; done ) &
+PARKED=$!
+sleep 8
+dt 730 40; shot set-alerts
 for t in "Map" "Car marker" "Display" "API keys" "Compatibility" "About" "Drivers"; do tapText "$t"; shot "set-$(echo $t | tr ' ' '-')"; done
 tapText "API keys"; tapText "Add key"; adb shell input text not-a-real-key; sleep 1; shot set-key-typing; tapText "Save"; shot set-key-saved; tapText "Remove"; tapText "Tap again to remove"
 tapText "Vehicle"; shot vehicle
@@ -31,6 +36,7 @@ tapText "Edit gas"; shot fuel
 tapText "Full"; tapText "Save"; shot gas-saved
 adb shell dumpsys battery set level 76; tap 740 366; adb shell input text 118110; sleep 2; adb shell input keyevent 66; sleep 2; shot odo-typed
 dt 227 40; sleep 3; shot gas-card
+kill $PARKED 2>/dev/null || true
 pkill -f "emu geo fix" || true; kill %1 2>/dev/null || true
 LAT=$(awk "BEGIN{print 30.2672+0.012}")
 ( for i in $(seq 0 40); do adb emu geo fix -97.7431 $LAT 150 9 0 >/dev/null; sleep 1; done ) &
@@ -53,7 +59,7 @@ dt 227 40; sleep 3; tapText "[+] Stop"; sleep 2; shot stop-menu
 tapText "Address or place"; sleep 3; shot stop-search
 tapText "Coffee"; sleep 8; tapText "Coffee Techs"; sleep 14; shot stop-added
 tapText "Edit stop"; sleep 2; shot stop-edit
-dt 652 40; lt 132 469; shot about
+dt 730 40; lt 132 469; shot about
 # Updater: install an old test build that looks for updates on this machine, and update it for real
 pkill -f "emu geo fix" || true; kill %1 2>/dev/null || true; wait 2>/dev/null
 mkdir -p serve && cp app/build/outputs/apk/debug/app-debug.apk serve/DriveOS.apk && cp app/src/main/assets/whatsnew.json serve/
@@ -80,7 +86,7 @@ kill $SERVER
 # Screen follows car power (only does something where that setting is on). Last, as a device admin can't be uninstalled.
 for i in $(seq 1 8); do adb emu geo fix -97.7431 30.2672 150 9 0 >/dev/null; sleep 1; done
 adb shell am start -W -n com.driveos/.MainActivity >/dev/null; sleep 6
-dt 652 40; sleep 2; tapText "Display"; shot display; tapText "Finish setup"; sleep 2; shot admin-prompt; adb shell input keyevent 4; sleep 2
+dt 730 40; sleep 2; tapText "Display"; shot display; tapText "Finish setup"; sleep 2; shot admin-prompt; adb shell input keyevent 4; sleep 2
 adb shell dpm set-active-admin com.driveos/.service.PowerAdmin > shots/power.txt 2>&1
 awake() { echo "$1: $(adb shell dumpsys power | grep -m1 mWakefulness= | tr -d ' \r')" >> shots/power.txt; }
 adb shell dumpsys battery unplug; sleep 4; awake unplugged
