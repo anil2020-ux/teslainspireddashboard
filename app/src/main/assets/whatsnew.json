@@ -1,5 +1,14 @@
 [
   {
+    "code": 35,
+    "name": "0.13.0",
+    "features": [
+      "Share my drive: your name and photo on your friend's page",
+      "A new look for the friend's page, with a gliding car and the route to them",
+      "Friends see your time, and how long you've been driving or stopped"
+    ]
+  },
+  {
     "code": 34,
     "name": "0.12.0",
     "features": [
