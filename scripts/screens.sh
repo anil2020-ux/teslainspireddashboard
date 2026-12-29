@@ -46,6 +46,9 @@ LAT=$(awk "BEGIN{print 30.2672+0.012}")
 PARK=$!
 sleep 6
 dt 58 40; shot search
+tapText "More"; shot search-more; tapText "Back to recent"
+tapText "Address, store or city"; adb shell input text "7201%sFM%s725%sMcQueeney%sTX%s78123"; sleep 8; shot address
+adb shell input keyevent 4; dt 58 40; dt 58 40
 tapText "Address, store or city"; adb shell input text "zilk"; sleep 5; shot suggestions
 rt 226 175; sleep 12; shot choose
 dt 280 125; sleep 3; shot route-parked
@@ -55,12 +58,12 @@ sleep 8; shot route
 for i in 1 2 3 4; do sleep 9; shot "guide-$i"; done
 dt 394 40; shot route-music
 dt 58 40; shot nearby-recent
-tapText "Coffee"; sleep 6; shot nearby-coffee
+tapText "More"; tapText "Coffee"; sleep 6; shot nearby-coffee
 dt 58 40; dt 58 40; shot nearby-again
 tapText "Clear history"; shot nearby-cleared
 dt 227 40; sleep 3; tapText "[+] Stop"; sleep 2; shot stop-menu
 tapText "Address or place"; sleep 3; shot stop-search
-tapText "Coffee"; sleep 8; tapText "Coffee Techs"; sleep 14; shot stop-added
+tapText "More"; tapText "Coffee"; sleep 8; tapText "Coffee Techs"; sleep 14; shot stop-added
 tapText "Edit stop"; sleep 2; shot stop-edit
 dt 730 40; lt 132 469; shot about
 # Updater: install an old test build that looks for updates on this machine, and update it for real

@@ -7,6 +7,7 @@ import com.driveos.data.TripsRepo
 class DriveApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.driveos.service.AddressLookup.init(this)
         Prefs.init(this)
         TripsRepo.init(this)
         com.driveos.data.DriveJournal.init(this)

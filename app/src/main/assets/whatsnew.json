@@ -3,7 +3,9 @@
     "code": 32,
     "name": "0.10.12",
     "features": [
-      "Fixed: the screen could stay on after turning the car off"
+      "Fixed: the screen could stay on after turning the car off",
+      "Cleaner search: your recent places show, the rest is under More",
+      "Better street address search with house numbers"
     ]
   },
   {

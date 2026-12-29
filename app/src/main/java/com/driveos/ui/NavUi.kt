@@ -1,5 +1,7 @@
 package com.driveos.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.DisposableEffect
@@ -329,17 +331,12 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
     }
     val typing = q.isNotEmpty()
     val moving = carMoving()
+    var more by remember { mutableStateOf(false) }
     LaunchedEffect(moving) { if (moving) saving = null }
+    LaunchedEffect(typing) { if (typing) more = false }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!typing) T(if (stopping) "Add a stop" else "Where to?", 22, weight = FontWeight.SemiBold)
-        if (!typing && !moving) CarSavedPlaces(saving, { saving = it }) { drive(it) }
-        if (!typing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Gas" to "gas station", "Food" to "restaurant", "Coffee" to "coffee", "Parking" to "parking").forEach { (label, words) ->
-                Btn(label, Modifier.weight(1f), height = 50.dp) { q = words }
-            }
-        }
-        saving?.let { T("Search, then tap the place to save as ${slotName(it)}", 14, LocalAccent.current) }
         voiceNote?.let { T(it, 14, C.dim) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (moving) T("Search by voice", 18, modifier = Modifier.weight(1f))
@@ -361,7 +358,50 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
             )
             if (typing) IconBtn(Ic.close, "Clear", size = 50.dp, background = C.button, corner = 16.dp) { q = "" }
         }
+        // One row of shortcuts. Everything else waits behind More.
+        if (!typing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!more && !moving && saving == null) listOf(SavedPlaceSlot.entries[0], SavedPlaceSlot.entries[1]).forEach { slot ->
+                val place = CarFeaturesRepo.get(context, slot)
+                Btn(
+                    slotName(slot), Modifier.weight(1f),
+                    background = if (place == null) C.button else LocalAccent.current.copy(alpha = 0.3f),
+                ) { if (place != null) drive(place) else saving = slot }
+            }
+            Btn(if (more) "Back to recent" else "More", Modifier.weight(1f)) { more = !more }
+        }
+        saving?.let { slot ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T("Search, then tap the place to save as ${slotName(slot)}", 14, LocalAccent.current, modifier = Modifier.weight(1f))
+                Btn("Cancel", height = 40.dp) { saving = null }
+            }
+        }
         note?.let { T(it, 15, C.dim) }
+        if (more && !typing) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!moving) CarSavedPlaces(saving, { saving = it; if (it != null) more = false }) { drive(it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Gas" to "gas station", "Food" to "restaurant", "Coffee" to "coffee", "Parking" to "parking").forEach { (label, words) ->
+                    Btn(label, Modifier.weight(1f), height = 50.dp) { q = words }
+                }
+            }
+            Section("Trip options") {
+                SettingRow("Voice directions") {
+                    Toggle(s.voiceNav, "Voice directions") { on -> Prefs.update { it.copy(voiceNav = on) } }
+                }
+                if (s.voiceNav) SettingRow("Warnings only, no turns") {
+                    Toggle(s.alertsOnly, "Warnings only, no turns") { on -> Prefs.update { it.copy(alertsOnly = on) } }
+                }
+                SettingRow("Landmarks at turns") {
+                    Toggle(s.landmarks, "Landmarks at turns") { on -> Prefs.update { it.copy(landmarks = on) } }
+                }
+                SettingRow("Trip facts on long drives") {
+                    Toggle(s.tripFacts, "Trip facts on long drives") { on -> Prefs.update { it.copy(tripFacts = on) } }
+                }
+                SettingRow("Calm drive home") {
+                    Toggle(s.calmHome, "Calm drive home") { on -> Prefs.update { it.copy(calmHome = on) } }
+                }
+            }
+            T("Or hold a spot on the map to drive there.", 12, C.dim)
+        } else
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val list = results
             if (list == null) {
@@ -377,30 +417,7 @@ fun NavPanel(s: AppSettings, onStarted: () -> Unit, onMusic: () -> Unit = {}) {
                 items(if (moving) recent.take(3) else recent) { p -> PlaceRow(p, s, onRemove = { NavRepo.forget(p); cleared++ }) { go(p) } }
             } else items(if (moving) list.take(3) else list) { PlaceRow(it, s) { go(it) } }
         }
-        // Give the keyboard and suggestions the whole panel while typing
-        if (typing) return@Column
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            T("Voice directions", 15, modifier = Modifier.weight(1f))
-            Toggle(s.voiceNav, "Voice directions") { on -> Prefs.update { it.copy(voiceNav = on) } }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            T("Landmarks at turns", 15, modifier = Modifier.weight(1f))
-            Toggle(s.landmarks, "Landmarks at turns") { on -> Prefs.update { it.copy(landmarks = on) } }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            T("Trip facts on long drives", 15, modifier = Modifier.weight(1f))
-            Toggle(s.tripFacts, "Trip facts on long drives") { on -> Prefs.update { it.copy(tripFacts = on) } }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            T("Calm drive home", 15, modifier = Modifier.weight(1f))
-            Toggle(s.calmHome, "Calm drive home") { on -> Prefs.update { it.copy(calmHome = on) } }
-        }
-        if (s.voiceNav) Row(verticalAlignment = Alignment.CenterVertically) {
-            T("Warnings only, no turns", 15, modifier = Modifier.weight(1f))
-            Toggle(s.alertsOnly, "Warnings only, no turns") { on -> Prefs.update { it.copy(alertsOnly = on) } }
-        }
-        if (nav != null) Btn("End route", Modifier.fillMaxWidth()) { NavRepo.stop() }
-        T("Or hold a spot on the map to drive there.", 11, C.dim)
+        if (!typing && nav != null) Btn("End route", Modifier.fillMaxWidth()) { NavRepo.stop() }
     }
 }
 

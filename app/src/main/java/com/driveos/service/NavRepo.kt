@@ -137,8 +137,11 @@ object NavRepo {
      */
     fun search(query: String): List<Place> {
         if (OfflineAreas.online()) {
+            // An exact street address goes on top of whatever the map search knows
+            val exact = AddressLookup.find(query)
             val found = runCatching { onlineSearch(query) }.getOrDefault(emptyList())
-            if (found.isNotEmpty()) return found
+            val all = (exact + found).distinctBy { it.name + it.detail }
+            if (all.isNotEmpty()) return all
         }
         return nearestFirst(OfflineAreas.search(query)).take(12)
     }
