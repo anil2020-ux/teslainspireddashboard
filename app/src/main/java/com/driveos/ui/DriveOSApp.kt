@@ -129,6 +129,9 @@ private fun Home(s: AppSettings) {
     var screen by rememberSaveable { mutableStateOf(Screen.MUSIC) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val movingNow = carMoving()
+    LaunchedEffect(movingNow) {
+        if (movingNow) com.driveos.service.DriveMoments.departure.value = null
+    }
     val wide = (screen == Screen.WEATHER && !movingNow) || screen == Screen.TRIPS || (expanded && screen == Screen.MUSIC)
     LaunchedEffect(screen) { if (screen != Screen.MUSIC) expanded = false }
     var askLimit by remember { mutableStateOf(false) }
@@ -278,6 +281,8 @@ private fun Home(s: AppSettings) {
         if (askLimit) LimitPicker(s) { askLimit = false }
 
         AnimatedVisibility(asking && call == null, enter = fadeIn(tween(200)), exit = fadeOut(tween(350))) { DriverPicker() }
+
+        if (!movingNow && call == null && !asking) MomentsOverlay()
 
         // Never cover the map with an update while the car is moving
         val updating by Updater.showing.collectAsStateWithLifecycle()

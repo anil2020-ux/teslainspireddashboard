@@ -37,6 +37,21 @@ Starting guidance requests forecasts for up to seven points along the active rou
 
 Open-Meteo receives the current forecast coordinates and, during navigation, sampled route coordinates rounded to three decimal places. Android's location provider may use a network service for place names. No new API key is required. Route weather refreshes every ten minutes while connected and expires after twenty minutes. The app clears route weather when guidance ends or a new route replaces the old one.
 
+## Departure, replay and home farewell
+
+Each driver can turn these features on or off in **Settings → Vehicle**. All three are enabled by default.
+
+- **Departure briefing** appears when you start navigation while stopped. It lasts up to ten seconds and closes when you move. It can show a traffic delay of at least three minutes, tolls, forecast hazards as they become available, and whether the current fuel estimate leaves less than 40 miles at arrival. A low, unplugged tablet battery at 20% or less triggers a charging reminder. DriveOS does not receive the vehicle's EV battery level.
+- **Trip replay** is under **Trips → tap a drive** while parked. The moving dot follows sampled GPS positions over about twelve seconds. Amber dots mark pauses of at least one minute followed by movement. They may include traffic stops. The replay is approximate. Work and Personal are optional labels. Erasing the trail leaves totals and the label intact. Drives recorded before installation have no trail.
+- **Privacy**. The GPS trail, labels and driver mileage shares are in a separate app-private SQLite database excluded from Android backup and trip CSV. Anyone using Trips on the tablet can review saved drives. MapLibre may request background map tiles for the displayed area. Disable recording before departure to keep only trip statistics. Turning recording off does not delete older trails.
+- **Home farewell** uses the driver selected during the last accepted movement. Save Home under that profile. Each accepted interval counts toward the selected driver's local calendar day. Today's personal total starts with drives recorded by this version. Previous trips lack driver attribution.
+- After a qualifying drive, disconnecting external power while stopped within 100 metres of that driver's Home shows a ten-second farewell. A stopped GPS fix within 30 seconds with accuracy of 35 metres or better is required. Navigation can already have ended. The greeting follows daylight and uses recent weather when available. An active call suppresses it. Speech follows Voice directions, alert mute and alerts-only preferences.
+- Automatic lock still needs **Settings → Display → Screen follows car power** and Android device admin permission. Reconnecting power or resuming motion cancels pending lock. The tablet must have battery or retained power. Software cannot delay a physical loss of electricity.
+
+### Tablet checks
+
+Start a route while stopped and verify that movement dismisses the briefing. Drive as one profile, stop safely, switch drivers and continue. At the second driver's Home, disconnect external power. Check the name and personal mileage, then reconnect before ten seconds and verify the screen stays on. Repeat with a completed drive away from Home and with an idle ignition cycle. Neither should show the farewell. While parked, test replay, pause, tagging, and trail removal after restarting the app.
+
 ## Ignition and trip history
 
 On a tablet wired to switched power, DriveOS uses Android's external power events as the ignition signal. The screen and music power switches are independent. Battery-only devices still use automatic stop detection.

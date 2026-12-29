@@ -3,6 +3,9 @@ package com.driveos.service
 import android.content.Context
 import android.location.Location
 import com.driveos.data.Fix
+import com.driveos.data.DriveJournal
+import com.driveos.data.DriveLog
+import com.driveos.data.Drivers
 import com.driveos.data.Prefs
 import com.driveos.data.TripsRepo
 
@@ -10,6 +13,7 @@ import com.driveos.data.TripsRepo
 object TripTracker {
     private const val MIN_TRIP_MILES = 0.1
     // null = battery-only fallback, false = ignition off
+    private var log = DriveLog()
     private var powered: Boolean? = null
     private var unpluggedInMotion = false
     private var last: Fix? = null
@@ -23,6 +27,12 @@ object TripTracker {
     private var stillSince = 0L
     private var lastSave = 0L
     private var arrived = false
+
+    fun homeDriver(context: Context) = log.driver?.takeIf { driver ->
+        val fix = last ?: return@takeIf false
+        qualified && Prefs.farewellEnabled(context, driver.id) &&
+            DriveMoments.atHome(fix, CarFeaturesRepo.home(context, driver.id), System.currentTimeMillis())
+    }
 
     fun connected() {
         if (start == 0L) last = null
@@ -64,6 +74,8 @@ object TripTracker {
                 }
                 val delta = meters / 1609.344
                 val alreadyCounting = qualified
+                if (stillSince != 0L && f.time - stillSince >= 60_000) log.mark(prev, true)
+                log.move(prev, f, delta, Drivers.active.value, Prefs.settings.value.recordReplay)
                 miles += delta
                 segments++
                 movingMs += dt
@@ -98,6 +110,11 @@ object TripTracker {
     private fun save(context: Context, f: Fix, finished: Boolean) {
         val end = if (stillSince > 0) stillSince else f.time
         tripId = TripsRepo.checkpoint(tripId, start, end, miles, maxMph.toDouble(), movingMs / 1000, miles / mpg)
+        if (tripId >= 0) {
+            if (finished || stillSince > 0) log.mark(f.copy(time = end))
+            DriveJournal.checkpoint(tripId, log.pending, log.shares)
+            log.pending.clear()
+        }
         lastSave = f.time
         CarFeaturesRepo.saveParked(context, f, finished)
         TripsRepo.refresh()
@@ -107,6 +124,7 @@ object TripTracker {
         if (qualified) last?.let { save(context, it, true) }
         TripsRepo.flushTotal()
         last = null
+        log = DriveLog()
         start = 0L
         tripId = -1L
         miles = 0.0

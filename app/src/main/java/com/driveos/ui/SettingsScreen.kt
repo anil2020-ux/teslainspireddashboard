@@ -357,6 +357,15 @@ private fun DisplayTab(s: AppSettings) {
 
 @Composable
 private fun VehicleTab(s: AppSettings) {
+    SettingRow("Departure briefing", "Show route conditions for ten seconds when parked") {
+        Toggle(s.briefing, "Briefing") { on -> Prefs.update { it.copy(briefing = on) } }
+    }
+    SettingRow("Home farewell", "After a drive, wait ten seconds before screen lock at the last driver's saved Home") {
+        Toggle(s.farewell, "Goodbye") { on -> Prefs.update { it.copy(farewell = on) } }
+    }
+    SettingRow("Trip replay", "Record local GPS trails visible to tablet users. Changes apply to new drives.") {
+        Toggle(s.recordReplay, "Record") { on -> Prefs.update { it.copy(recordReplay = on) } }
+    }
     val sum by TripsRepo.summary.collectAsStateWithLifecycle()
     val context = LocalContext.current
     fun number(v: String, min: Float, max: Float, use: (Float) -> Unit) {

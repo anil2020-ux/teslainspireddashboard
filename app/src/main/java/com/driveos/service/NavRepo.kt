@@ -260,6 +260,14 @@ object NavRepo {
         faster.value = null
         use(p.dest, r, Prefs.settings.value.useTolls || r.toll, null, false)
         spoken.clear()
+        if (Prefs.settings.value.briefing && (DriveState.fix.value?.speedMps ?: 0f) <= 1f) {
+            DriveMoments.departure.value = p.dest
+            val started = generation
+            scope.launch {
+                delay(10_000)
+                if (generation == started || DriveMoments.departure.value === p.dest) DriveMoments.departure.value = null
+            }
+        }
         say("Starting route to ${p.dest.name}" + if (r.toll) ". This route has a toll road" else "")
     }
 
@@ -305,7 +313,7 @@ object NavRepo {
         say("Continuing to ${next.destination.name}")
     }
 
-    fun stop() { RouteWeather.reset(); generation++; nav.value = null; faster.value = null; stopMenu.value = false; pickingStop.value = false }
+    fun stop() { DriveMoments.departure.value = null; RouteWeather.reset(); generation++; nav.value = null; faster.value = null; stopMenu.value = false; pickingStop.value = false }
 
     fun switchToFaster() {
         val n = nav.value ?: return

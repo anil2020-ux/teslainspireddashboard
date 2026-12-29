@@ -491,6 +491,13 @@ fun TripsPanel(s: AppSettings) {
     val sum by TripsRepo.summary.collectAsStateWithLifecycle()
 
     val moving = carMoving()
+    var selected by remember { mutableStateOf<com.driveos.data.Trip?>(null) }
+    LaunchedEffect(moving) { if (moving) selected = null }
+    val trip = selected
+    if (!moving && trip != null) {
+        TripReplay(trip,s) { selected = null }
+        return
+    }
     val price = context.gasPrice()
     fun cost(gallons: Double) = if (price > 0) "$%.2f".format(gallons * price) else "—"
     LaunchedEffect(s.mpg) { TripsRepo.refresh() }
@@ -575,7 +582,7 @@ fun TripsPanel(s: AppSettings) {
                     Fmt.dist(rows.sumOf { it.miles }, s), hm(rows.sumOf { it.elapsedSec }),
                     fuel(gas), cost(gas)).joinToString("   ·   "), 19, LocalAccent.current)
             }
-            T("Fuel estimated from MPG. Older trips use current MPG. " +
+            T("Tap a trip to replay. Older fuel estimates use current MPG. " +
                 if (price > 0) "Costs at $%.3f/gal.".format(price) else "Set gas price in Vehicle.", 14, C.dim)
             TripLine(listOf("Departure", "Distance", "Duration", "Avg speed", "Est. fuel", "Est. cost"), true)
             if (rows == null) T("Loading drives…", 16, C.dim)
@@ -585,7 +592,9 @@ fun TripsPanel(s: AppSettings) {
                     val stamp = DateFormat.format(if (s.clock24) "MMM d, yyyy  HH:mm" else "MMM d, yyyy  h:mm a", Date(t.start))
                     val avg = if (t.movingSec == 0L) "—" else
                         Fmt.speed((t.miles * 3600 / t.movingSec).toFloat(), s) + " " + Fmt.speedUnit(s)
-                    TripLine(listOf(stamp.toString(), Fmt.dist(t.miles, s), hm(t.elapsedSec), avg, fuel(t.gallons), cost(t.gallons)))
+                    Box(Modifier.fillMaxWidth().tap("Review drive") { selected = t }) {
+                        TripLine(listOf(stamp.toString(), Fmt.dist(t.miles, s), hm(t.elapsedSec), avg, fuel(t.gallons), cost(t.gallons)))
+                    }
                 }
             }
         }
@@ -604,7 +613,7 @@ private fun TripLine(fields: List<String>, header: Boolean = false) {
     }
 }
 
-private fun hm(sec: Long): String = if (sec >= 3600) "${sec / 3600} h ${sec / 60 % 60} min" else if (sec < 60) "$sec sec" else "${sec / 60} min"
+internal fun hm(sec: Long): String = if (sec >= 3600) "${sec / 3600} h ${sec / 60 % 60} min" else if (sec < 60) "$sec sec" else "${sec / 60} min"
 
 /** Saves without opening a file app. Returns where it went. */
 private fun saveTrips(c: android.content.Context): String {

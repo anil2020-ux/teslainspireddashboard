@@ -71,6 +71,9 @@ data class AppSettings(
     val showOdo: Boolean = true,        // the car's total miles on the dashboard
     val landmarks: Boolean = true,      // mark something easy to see at turns
     val tripFacts: Boolean = true,      // tell about places on longer drives
+    val briefing: Boolean = true,
+    val farewell: Boolean = true,
+    val recordReplay: Boolean = true,
     val calmHome: Boolean = true,       // a softer drive back home
 
     // Android Auto / CarPlay
@@ -98,6 +101,11 @@ object Prefs {
     fun openDriver(context: Context, id: String) {
         me = if (id == "owner") sp else context.getSharedPreferences(file(id), Context.MODE_PRIVATE)
         _settings.value = load()
+    }
+
+    fun farewellEnabled(context: Context, id: String): Boolean {
+        val profile = if (id == "owner") sp else context.getSharedPreferences(file(id), Context.MODE_PRIVATE)
+        return profile.getBoolean("farewell", true)
     }
 
     fun deleteDriver(context: Context, id: String) { if (id != "owner") context.deleteSharedPreferences(file(id)) }
@@ -199,6 +207,9 @@ object Prefs {
             musicWithPower = me.getBoolean("musicWithPower", d.musicWithPower),
             landmarks = me.getBoolean("landmarks", d.landmarks),
             tripFacts = me.getBoolean("tripFacts", d.tripFacts),
+            briefing = me.getBoolean("briefing", d.briefing),
+            farewell = me.getBoolean("farewell", d.farewell),
+            recordReplay = me.getBoolean("recordReplay", d.recordReplay),
             calmHome = me.getBoolean("calmHome", d.calmHome),
             projectionPackage = sp.getString("projectionPackage", d.projectionPackage) ?: d.projectionPackage,
             returnGuard = sp.getBoolean("returnGuard", d.returnGuard),
@@ -252,6 +263,8 @@ object Prefs {
             .putBoolean("showOdo", s.showOdo).putBoolean("alertsOnly", s.alertsOnly)
             .putBoolean("screenWithPower", s.screenWithPower)
             .putBoolean("musicWithPower", s.musicWithPower)
+            .putBoolean("briefing", s.briefing).putBoolean("farewell", s.farewell)
+            .putBoolean("recordReplay", s.recordReplay)
             .putBoolean("landmarks", s.landmarks).putBoolean("tripFacts", s.tripFacts).putBoolean("calmHome", s.calmHome)
             .apply()
         // Belongs to the car, shared by every driver

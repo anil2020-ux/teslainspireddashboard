@@ -26,6 +26,9 @@ object CarFeaturesRepo {
         "driveos_car_${Drivers.active.value.id}", Context.MODE_PRIVATE,
     )
 
+    fun home(context: Context, id: String): Place? = decode(context.getSharedPreferences(
+        "driveos_car_$id", Context.MODE_PRIVATE).getString(SavedPlaceSlot.HOME.name, null))
+
     fun get(context: Context, slot: SavedPlaceSlot): Place? = decode(prefs(context).getString(slot.name, null))
 
     fun save(context: Context, slot: SavedPlaceSlot, place: Place) {
