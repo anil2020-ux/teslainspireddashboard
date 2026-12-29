@@ -34,7 +34,7 @@ tapText "API keys"; tapText "Add key"; sleep 1; adb shell input text not-a-real-
 tapText "Vehicle"; shot vehicle
 tapText "Edit gas"; shot fuel
 tapText "Full"; tapText "Save"; shot gas-saved
-adb shell dumpsys battery set level 76; tap 740 472; sleep 2; adb shell input text 118110; sleep 3; shot odo-typing; adb shell input keyevent 66; sleep 3; shot odo-typed
+adb shell dumpsys battery set level 76; tap 740 500; sleep 2; adb shell input text 118110; sleep 3; shot odo-typing; adb shell input keyevent 66; sleep 3; shot odo-typed
 dt 227 40; sleep 3; shot gas-card
 kill $PARKED 2>/dev/null || true
 pkill -f "emu geo fix" || true; kill %1 2>/dev/null || true
