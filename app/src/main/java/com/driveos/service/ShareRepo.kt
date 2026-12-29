@@ -169,7 +169,7 @@ object ShareRepo {
                 val body = JSONObject().put("p_id", link.id).put("p_token", link.token).put("p_hello", seal(link.key, hello))
                 if (link.drive == drive.value && fix != null) body.put("p_car", seal(link.key, JSONObject()
                     .put("lat", fix.lat).put("lon", fix.lon).put("hd", if (fix.hasBearing) fix.bearing.toDouble() else 0.0)
-                    .put("mph", fix.mph.roundToInt()).put("color", color).put("at", street(fix))))
+                    .put("mph", fix.mph.roundToInt()).put("color", color).put("at", street(fix)).put("tz", java.util.TimeZone.getDefault().id)))
                 val answer = answers[link.id]
                 if (answer != null) body.put("p_answer", answer)
                 val reply = JSONObject(call("car_put", body))
