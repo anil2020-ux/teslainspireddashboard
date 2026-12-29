@@ -35,6 +35,7 @@ import org.maplibre.geojson.MultiPolygon
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -65,7 +66,7 @@ private class Palette(
 )
 
 private val dayColors = Palette(
-    0xFF6FA8E8.toInt(), 0xFFD6E6F5.toInt(), 0xFFC9CFC4.toInt(), 0xFF5B6068.toInt(), 0xFFDDE0E4.toInt(),
+    0xFF6FA8E8.toInt(), 0xFFD6E6F5.toInt(), 0xFFAFB8A6.toInt(), 0xFF5B6068.toInt(), 0xFFDDE0E4.toInt(),
     0xFFD9D6D0.toInt(), 0xFF8BA3BC.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFC94A.toInt(),
 )
 private val nightColors = Palette(
@@ -127,20 +128,23 @@ internal fun DriverView(map: MapLibreMap, night: Boolean, route: Route?, heading
                 val since = ((System.currentTimeMillis() - f.time) / 1000f).coerceIn(0f, 1.2f)
                 val ahead = if (f.speedMps > 1f) f.speedMps * since else 0f
                 val rad = Math.toRadians(want.toDouble())
-                val tx = s.x(at.lon) + ahead * sin(rad).toFloat()
-                val ty = s.y(at.lat) + ahead * cos(rad).toFloat()
+                // Sit in the lane of the street being driven and look down it
+                val seat = align(s, s.x(at.lon) + ahead * sin(rad).toFloat(), s.y(at.lat) + ahead * cos(rad).toFloat(), want, f.speedMps > 2f)
+                val tx = seat[0]
+                val ty = seat[1]
+                val face = seat[2]
                 // A new scene has a new middle, so carry the camera across to it
                 camScene[0]?.takeIf { it !== s }?.let { o ->
                     cam[0] += s.x(o.lon0); cam[1] += s.y(o.lat0)
                 }
                 camScene[0] = s
                 val px = cam[0]; val py = cam[1]; val ph = cam[2]
-                if (px.isNaN() || hypot(tx - px, ty - py) > 60f) { cam[0] = tx; cam[1] = ty; cam[2] = want }
+                if (px.isNaN() || hypot(tx - px, ty - py) > 60f) { cam[0] = tx; cam[1] = ty; cam[2] = face }
                 else {
                     val k = (dt * 5f).coerceAtMost(1f)
                     cam[0] += (tx - px) * k
                     cam[1] += (ty - py) * k
-                    var turn = (want - ph) % 360f
+                    var turn = (face - ph) % 360f
                     if (turn > 180f) turn -= 360f
                     if (turn < -180f) turn += 360f
                     cam[2] = ph + turn * (dt * 3.5f).coerceAtMost(1f)
@@ -158,6 +162,51 @@ internal fun DriverView(map: MapLibreMap, night: Boolean, route: Route?, heading
         if (cam[0].isNaN()) return@Canvas
         drawIntoCanvas { pen.draw(it.nativeCanvas, size.width, size.height, s, cam, colors, night, line, DriveState.roadSigns.value, accent.toArgb()) }
     }
+}
+
+/** x, y and heading in the right-hand lane of the closest street that runs the way the car does. */
+private fun align(s: Scene, x: Float, y: Float, heading: Float, moving: Boolean): FloatArray {
+    var best = if (moving) 30f else 60f
+    val out = floatArrayOf(x, y, heading)
+    for (r in s.roads) {
+        var i = 0
+        while (i + 3 < r.xy.size) {
+            val ax = r.xy[i]; val ay = r.xy[i + 1]; val dx = r.xy[i + 2] - ax; val dy = r.xy[i + 3] - ay
+            i += 2
+            val len2 = dx * dx + dy * dy
+            if (len2 < 1f) continue
+            val t = (((x - ax) * dx + (y - ay) * dy) / len2).coerceIn(0f, 1f)
+            val px = ax + dx * t; val py = ay + dy * t
+            val d = hypot(x - px, y - py)
+            if (d >= best) continue
+            var dir = Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())).toFloat()
+            var off = abs((dir - heading + 540f) % 360f - 180f)
+            if (off > 90f) { off = 180f - off; dir += 180f }
+            // A cross street at a junction must not turn the view
+            if (moving && off > 45f) continue
+            val score = d + off * 0.15f + if (r.major) 0f else 4f
+            if (score >= best) continue
+            best = score
+            val rad = Math.toRadians(dir.toDouble())
+            val lane = if (r.oneway) 0f else r.half * 0.45f
+            out[0] = px + lane * cos(rad).toFloat()
+            out[1] = py - lane * sin(rad).toFloat()
+            out[2] = (dir + 360f) % 360f
+        }
+    }
+    return out
+}
+
+/** Whether the camera stands inside this footprint, as in a parking garage. */
+private fun inside(b: Block, x: Float, y: Float): Boolean {
+    var hit = false
+    var j = b.xy.size / 2 - 1
+    for (i in 0 until b.xy.size / 2) {
+        val ax = b.xy[i * 2]; val ay = b.xy[i * 2 + 1]; val bx = b.xy[j * 2]; val by = b.xy[j * 2 + 1]
+        if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) hit = !hit
+        j = i
+    }
+    return hit
 }
 
 private fun build(lat: Double, lon: Double, buildings: List<Feature>, streets: List<Feature>): Scene {
@@ -291,6 +340,7 @@ private class Pen {
         camX = cam[0]; camY = cam[1]
         val rad = Math.toRadians(cam[2].toDouble()); sinH = sin(rad).toFloat(); cosH = cos(rad).toFloat()
 
+        fill.color = -1   // a shader takes its see-through from the last color used
         fill.shader = LinearGradient(0f, 0f, 0f, horizon, p.skyTop, p.skyLow, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w, horizon, fill)
         fill.shader = LinearGradient(0f, horizon, 0f, h, mix(p.ground, p.skyLow, 0.7f), p.ground, Shader.TileMode.CLAMP)
@@ -348,7 +398,7 @@ private class Pen {
         // Everything that stands up, farthest first
         val standing = ArrayList<Pair<Float, () -> Unit>>()
         for (b in s.blocks) {
-            if (!near(b.cx, b.cy, b.radius)) continue
+            if (!near(b.cx, b.cy, b.radius) || inside(b, camX, camY)) continue
             val d = hypot(b.cx - camX, b.cy - camY) - b.radius
             standing.add(d to { block(c, b, p, night) })
         }
@@ -379,9 +429,13 @@ private class Pen {
             if (len < 0.3f) continue
             val facing = abs((bx - ax) / len * sinH + (by - ay) / len * cosH)
             val fog = (((fa + fb) / 2 - 90f) / (FAR - 90f)).coerceIn(0f, 0.85f)
-            val wall = mix(shade(p.wall, 0.72f + 0.28f * facing), p.skyLow, fog)
+            val tone = floatArrayOf(1f, 0.9f, 0.82f, 0.95f)[(abs((b.cx * 7 + b.cy * 13).toInt())) % 4]
+            val wall = mix(shade(p.wall, (0.68f + 0.32f * facing) * tone), p.skyLow, fog)
             begin(); add(ax, ay, 0f); add(bx, by, 0f); add(bx, by, b.height); add(ax, ay, b.height)
             fillShape(c, wall)
+            stroke.color = mix(shade(wall, 0.6f), p.skyLow, fog); stroke.strokeWidth = 2f
+            if (fa > NEAR) { val x = sx(right(ax, ay), fa); c.drawLine(x, sy(0f, fa), x, sy(b.height, fa), stroke) }
+            if (fa > NEAR && fb > NEAR) c.drawLine(sx(right(ax, ay), fa), sy(b.height, fa), sx(right(bx, by), fb), sy(b.height, fb), stroke)
             if ((fa + fb) / 2 > 170f) continue
             // Rows of windows give the height and the sense of passing by
             val glass = mix(mix(wall, p.glass, if (night) 0.45f else 0.6f), p.skyLow, fog)

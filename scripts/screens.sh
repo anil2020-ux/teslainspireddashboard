@@ -49,6 +49,12 @@ LAT=$(awk "BEGIN{print 30.2672+0.012}")
 PARK=$!
 sleep 6
 tapDesc "Show the map"; sleep 2; shot map-only; tapDesc "Driver.{1,6}s view"; sleep 8; shot driver-parked
+# Down Congress Avenue, to see the driver view on a real street
+pkill -f "emu geo fix" || true
+( for i in $(seq 0 60); do adb emu geo fix $(awk "BEGIN{printf \"%.6f %.6f\", -97.7445+$i*0.000052, 30.2640+$i*0.000144}") 150 9 30 >/dev/null; sleep 1; done ) &
+CRUISE=$!
+for i in 1 2 3; do sleep 9; shot "drive-$i"; done
+kill $CRUISE 2>/dev/null || true
 dt 58 40; shot search
 tapText "More"; shot search-more; tapText "Back to recent"
 tapText "Address, store or city"; adb shell input text "7201%sFM%s725%sMcQueeney%sTX%s78123"; sleep 8; shot address
@@ -93,6 +99,8 @@ echo "android button at $X $Y" >> shots/versions.txt
 adb shell input tap $X $Y; sleep 20
 adb shell dumpsys package com.driveos | grep versionName >> shots/versions.txt
 kill $SERVER
+dt 730 40; sleep 2; tapText "Map"; tapText "Night"; tapText "Done"; sleep 6; shot driver-night
+dt 730 40; sleep 2; tapText "Map"; tapText "Auto"; tapText "Done"; sleep 2
 # Screen follows car power (only does something where that setting is on). Last, as a device admin can't be uninstalled.
 for i in $(seq 1 8); do adb emu geo fix -97.7431 30.2672 150 9 0 >/dev/null; sleep 1; done
 adb shell am start -W -n com.driveos/.MainActivity >/dev/null; sleep 6
