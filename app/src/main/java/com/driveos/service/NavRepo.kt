@@ -360,9 +360,9 @@ object NavRepo {
             return
         }
         val now = System.currentTimeMillis()
-        val request = automatic && !routing && !checking && now >= retryClosureAt && preview.value == null
+        val request = automatic && GuidanceSignal.online.value && !GuidanceSignal.weak.value && !routing && !checking && now >= retryClosureAt && preview.value == null
         val note = when {
-            !automatic -> "Follow posted detours"
+            !automatic || !GuidanceSignal.online.value -> "Follow posted detours"
             request || routing -> "Checking alternatives"
             else -> n.closureNote.ifEmpty { "Checking alternatives" }
         }
@@ -428,16 +428,24 @@ object NavRepo {
         val r = n.route ?: return
         if (n.arrived) return
 
+        if (!GuidanceSignal.accept(f, now)) {
+            offCount = 0
+            return
+        }
         // Look near the last position first, then along the whole line
         var hit = nearest(r, f, segment, minOf(segment + 60, r.lats.size - 2))
         if (hit.second > 40) hit = nearest(r, f, 0, r.lats.size - 2)
         val (at, off) = hit
         // Off the line for two readings in a row (one could be a GPS jump), then ask at most every 3 seconds
         if (off > 50 && f.speedMps > 2 && f.accuracy < 40) offCount++ else offCount = 0
+        if (offCount >= 2 && !GuidanceSignal.online.value) {
+            nav.value = n.copy(error = "Off route · Waiting for internet")
+            return
+        }
         if (offCount >= 2 && now - lastRouteAt >= 3_000) { reroute(); return }
         if (off > 50) return
         // Look at traffic every minute, but not right before a turn
-        if (n.closureM == null && r.live && now - lastRouteAt > 60_000 && n.toNextM > 400) checkTraffic()
+        if (GuidanceSignal.online.value && n.closureM == null && r.live && now - lastRouteAt > 60_000 && n.toNextM > 400) checkTraffic()
         val tollIn = r.tolls.firstOrNull { it.endInclusive > at }?.let { it.start - at }
         if (tollIn != null && tollIn in 50.0..800.0 && spoken.add("toll" + key(r, at + tollIn))) say("Toll road ahead")
 

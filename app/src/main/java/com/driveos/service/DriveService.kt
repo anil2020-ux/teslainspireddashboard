@@ -80,6 +80,14 @@ class DriveService : Service(), LocationListener {
         registerPowerWatch()
         scope.launch {
             while (isActive) {
+                if (NavRepo.nav.value != null || NavRepo.preview.value != null) {
+                    GuidanceSignal.update(applicationContext, DriveState.fix.value)
+                }
+                delay(2_000)
+            }
+        }
+        scope.launch {
+            while (isActive) {
                 maybeRefreshWeather()
                 delay(60_000)
             }

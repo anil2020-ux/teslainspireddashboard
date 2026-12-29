@@ -191,6 +191,22 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
     // Day/night, rechecked every minute in Auto
     val autoNight by produceState(DayNight.isNight(), fix != null) { while (true) { value = DayNight.isNight(); delay(60_000) } }
     val night = when (s.mapTheme) { "Day" -> false; "Night" -> true; else -> autoNight }
+    val cache = remember(mapView) { com.driveos.service.RouteCache(context) }
+    DisposableEffect(cache) { onDispose { cache.clear() } }
+    val active = nav?.takeUnless { it.arrived }
+    val plan = active?.route ?: preview?.let { it.options.getOrNull(it.selected) }
+    val gone = if (plan == null || active == null) 0.0 else (plan.meters - active.remainM).coerceAtLeast(0.0)
+    val window = (gone / 10_000).toInt()
+    val styleUri = if (night) nightStyle(s.nightLook) else DAY_STYLE
+    val connected by com.driveos.service.GuidanceSignal.online.collectAsStateWithLifecycle()
+    LaunchedEffect(plan, window, styleUri, connected) {
+        if (plan == null) cache.clear()
+        else if (connected) {
+            kotlinx.coroutines.delay(600)
+            cache.prepare(plan, window * 10_000.0, styleUri, density.density)
+        }
+    }
+
     val traffic = trafficOn(s)
 
     LaunchedEffect(map, night, traffic, s.tomtomKey, s.accent, s.nightLook) {
@@ -201,7 +217,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         )
         // On the black map the route is white, like a Tesla
         val mono = night && s.nightLook == "Black"
-        m.setStyle(Style.Builder().fromUri(if (night) nightStyle(s.nightLook) else DAY_STYLE)) { style ->
+        m.setStyle(Style.Builder().fromUri(styleUri)) { style ->
             if (traffic) {
                 val url = "https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/{z}/{x}/{y}.png?key=${s.tomtomKey}"
                 style.addSource(RasterSource("traffic", TileSet("2.1.0", url), 256))

@@ -53,6 +53,7 @@ import com.driveos.data.AppSettings
 import com.driveos.data.DriveState
 import com.driveos.data.MapUi
 import com.driveos.data.Prefs
+import com.driveos.service.GuidanceSignal
 import com.driveos.service.NavRepo
 import com.driveos.service.Route
 import com.driveos.service.NavState
@@ -97,6 +98,16 @@ private val turnCard = Color(0xF50A0A0A)   // same near-black as the other cards
 /** The next turn, big, with the one after it. */
 @Composable
 fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
+    val online by GuidanceSignal.online.collectAsStateWithLifecycle()
+    val weak by GuidanceSignal.weak.collectAsStateWithLifecycle()
+    if (!n.arrived && n.route != null && (weak || n.error != null)) {
+        Column(modifier.card().background(turnCard).blockTouches().padding(22.dp)) {
+            T(if (weak) "Weak GPS" else "Off route", 28, C.amber, FontWeight.SemiBold)
+            T(if (weak) "Guidance paused until position is reliable"
+                else if (online) "Reconnecting to your route" else "Waiting for internet to reroute", 19, C.text)
+        }
+        return
+    }
     val steps = n.route?.steps
     val step = steps?.getOrNull(n.stepIndex)
     val soon = step != null && !n.arrived && n.toNextM < 150
@@ -105,6 +116,7 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
     val fill by animateColorAsState(if (soon) (if (mono) Color(0xF52E2E2E) else lerp(accent, Color.Black, 0.4f)) else turnCard, tween(350), label = "soon")
     Column(modifier.card().background(fill).blockTouches()) {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!online && !n.arrived) T("Offline · Saved directions only", 16, C.amber, FontWeight.Medium)
             if (step == null) {
                 T(n.error ?: "Finding the best route", 28, weight = FontWeight.SemiBold)
                 T(n.dest.name, 20, C.text, maxLines = 2)
