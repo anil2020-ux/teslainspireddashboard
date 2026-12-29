@@ -263,6 +263,9 @@ private fun MapTab(s: AppSettings) {
     SettingRow("Map theme", "Auto turns black at sunset and light at sunrise") {
         Pills(listOf("Day" to "Day", "Night" to "Night", "Auto" to "Auto"), s.mapTheme) { v -> Prefs.update { it.copy(mapTheme = v) } }
     }
+    SettingRow("Immersive navigation", "Follow the road from a lower 3D view during guidance. Pull back near turns.") {
+        Toggle(s.immersiveNavigation, "Immersive navigation") { on -> Prefs.update { it.copy(immersiveNavigation = on) } }
+    }
     SettingRow("Zoom out with speed", "See farther ahead on the highway") {
         Toggle(s.zoomWithSpeed, "Zoom out with speed") { on -> Prefs.update { it.copy(zoomWithSpeed = on) } }
     }

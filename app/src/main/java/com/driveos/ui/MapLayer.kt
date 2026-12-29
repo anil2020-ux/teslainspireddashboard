@@ -19,6 +19,8 @@ import com.driveos.service.SpeedLimitRepo
 import com.driveos.service.DayNight
 import com.driveos.service.RoadSnap
 import com.driveos.service.SmartZoom
+import com.driveos.service.ImmersiveView
+import org.maplibre.android.style.layers.FillExtrusionLayer
 import com.driveos.service.StreetDetail
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -464,8 +466,30 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         else src.setGeoJson(Point.fromLngLat(route.lons[i], route.lats[i]))
     }
 
+    val immersive = s.immersiveNavigation && navigating && follow && choosing == null &&
+        nav?.arrived == false && route != null
+
+    // Let the line show through foreground towers. Restore the exact theme expression
+    // on leaving follow mode without reloading the map or altering other themes.
+    DisposableEffect(map, styled, immersive) {
+        val style = map?.style?.takeIf { immersive && it.isFullyLoaded }
+        val buildings = style?.getLayerAs<FillExtrusionLayer>("buildings")
+        val original = buildings?.fillExtrusionOpacity?.expression
+        if (original != null) {
+            buildings.setProperties(PropertyFactory.fillExtrusionOpacity(Expression.interpolate(
+                Expression.linear(), Expression.zoom(), Expression.stop(15, 0.55f),
+                Expression.stop(17, 0.78f), Expression.stop(19, 0.68f), Expression.stop(20, 0.61f),
+            )))
+        }
+        onDispose {
+            if (original != null && style?.isFullyLoaded == true && map?.style === style) {
+                buildings?.setProperties(PropertyFactory.fillExtrusionOpacity(original))
+            }
+        }
+    }
+
     // Move with the car
-    LaunchedEffect(map, fix, route, follow, navigating, s.headingUp, s.zoomWithSpeed, s.mapZoom, s.carX, s.carY, choosing != null) {
+    LaunchedEffect(map, fix, route, follow, navigating, s.headingUp, s.zoomWithSpeed, s.mapZoom, s.carX, s.carY, choosing != null, immersive) {
         val m = map ?: return@LaunchedEffect
         val f = fix ?: return@LaunchedEffect
         val line = nav?.route?.takeIf { choosing == null }?.let { it.lats to it.lons }
@@ -485,17 +509,24 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         val toTurn = nav?.takeIf { navigating && !it.arrived && it.route != null }?.toNextM
         // With "zoom with speed" off the map keeps one distance, and still closes in for turns
         val view = SmartZoom.view(if (s.zoomWithSpeed) f.mph else 30f, if (s.zoomWithSpeed) DriveState.speedLimitMph.value else null, toTurn)
-        val zoom = view.zoom + if (navigating) s.mapZoom.coerceIn(-1f, 1f) else s.mapZoom.coerceIn(-2f, 2f)
+        val frame = if (immersive && toTurn != null) ImmersiveView.frame(
+            if (s.zoomWithSpeed) f.mph else 30f, toTurn, s.mapZoom, s.carY
+        ) else null
+        val zoom = frame?.zoom ?: (view.zoom + if (navigating) s.mapZoom.coerceIn(-1f, 1f) else s.mapZoom.coerceIn(-2f, 2f))
         val headingUp = s.headingUp || navigating
         // The car sits in the middle of the screen, moved by however much Settings says
         val dx = s.carX / 100.0 * mapView.width * 0.3
-        val dy = s.carY / 100.0 * mapView.height * 0.3
+        val dy = (frame?.verticalOffset ?: (s.carY / 100.0 * 0.3)) * mapView.height
+        val heading = if (headingUp) lastBearing[0].toDouble() else 0.0
+        val guidance = nav
+        val bearing = if (frame != null && route != null && guidance != null && f.accuracy <= 35f)
+            ImmersiveView.bearing(route, guidance.remainM, f.speedMps, heading) else heading
         val pad = doubleArrayOf(maxOf(0.0, 2 * dx), maxOf(0.0, 2 * dy), maxOf(0.0, -2 * dx), maxOf(0.0, -2 * dy))
         val pos = CameraPosition.Builder()
             .target(LatLng(at.lat, at.lon))
             .zoom(zoom)
-            .bearing(if (headingUp) lastBearing[0].toDouble() else 0.0)
-            .tilt(if (navigating) 55.0 - view.turning * 12 else if (headingUp) 45.0 else 0.0)
+            .bearing(bearing)
+            .tilt(frame?.pitch ?: if (navigating) 55.0 - view.turning * 12 else if (headingUp) 45.0 else 0.0)
             .padding(pad)
             .build()
         val update = CameraUpdateFactory.newCameraPosition(pos)
