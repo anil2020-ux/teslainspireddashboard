@@ -20,6 +20,15 @@ Map: OpenFreeMap © OpenMapTiles Data from OpenStreetMap. Weather: Open-Meteo.co
 
 `app/debug.keystore` is a throwaway test key so new builds install over old ones. Don't use it for a store release.
 
+## Offline maps and basic local routing
+
+While parked and online, open **Settings → Map & marker → Offline maps → Manage**. Select GPS or a recent destination, choose a square 2, 4 or 10 km wide, then tap Download. Wi-Fi is recommended. Wait for **Available offline** before disconnecting. The app downloads OpenFreeMap vector tiles through MapLibre and a separate OpenStreetMap extract via public Overpass servers. The requested geographic bounds are sent to those services. Downloaded road files stay in app-private storage excluded from Android backup. Removal deletes those files and releases the MapLibre region. MapLibre may retain shared tiles in its ordinary cache.
+
+- The map can use saved tiles without an active route. Offline search covers downloaded street names, mapped address points and businesses. It does not interpolate missing house numbers.
+- Try a short route inside one area in airplane mode with GPS enabled. Verify that the preview says **Offline estimate**, start guidance, then safely deviate on another mapped road in that area. Reconnect to restore online requests. The app prefers online results when available.
+- Both endpoints and the entire path must fit inside one saved area. The local engine uses road-class speeds, one-way and access tags, basic node turn restrictions and approximate turn angles. It can miss complex junctions, temporary restrictions and private access. It snaps the destination to a nearby road. Follow posted signs. Offline estimates exclude live traffic and current weather.
+- Public servers may reject or time out on requests. The app caps road responses at six million characters and stops map downloads above 100 MiB. Try a smaller area in dense cities. Downloads are manual. For an update, download a replacement before removing the old area. Large regional packages, cross-area routing and automatic updates are outside this first version.
+
 ## Local and route weather
 
 Tap the weather chip to see the town, current conditions, wind and precipitation chance. The parked view has four six-hour pages and a seven-day outlook including today. The driving view shows the next four hours. Android's geocoder supplies the place name. Coordinates appear when a name is unavailable. The displayed location belongs to the last successful weather update. The app checks for a refresh every minute and requests fresh data after about 15 minutes or a few kilometres of travel.

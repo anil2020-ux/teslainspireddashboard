@@ -38,7 +38,7 @@ data class Jam(val from: Double, val to: Double, val heavy: Boolean, val delaySe
 /** [lats]/[lons] is the line on the map, [along] the meters from the start at each point. */
 /** [tolls] are the stretches that cost money, in meters from the start. */
 class Route(val lats: DoubleArray, val lons: DoubleArray, val along: DoubleArray, val steps: List<NavStep>, val seconds: Double, val live: Boolean = false, val delaySec: Int = 0, val tolls: List<ClosedFloatingPointRange<Double>> = emptyList(), val jams: List<Jam> = emptyList(),
-    internal val times: List<Pair<Double, Double>> = emptyList()) {
+    internal val times: List<Pair<Double, Double>> = emptyList(), val offline: Boolean = false) {
     internal val timing = RouteTiming(along.lastOrNull() ?: 0.0, seconds, times)
     val meters: Double get() = along.lastOrNull() ?: 0.0
     val toll: Boolean get() = tolls.isNotEmpty()
@@ -136,6 +136,14 @@ object NavRepo {
      * TomTom knows far more businesses and addresses. Photon fills in without a key, or if TomTom fails.
      */
     fun search(query: String): List<Place> {
+        if (OfflineAreas.online()) {
+            val found = runCatching { onlineSearch(query) }.getOrDefault(emptyList())
+            if (found.isNotEmpty()) return found
+        }
+        return nearestFirst(OfflineAreas.search(query)).take(12)
+    }
+
+    private fun onlineSearch(query: String): List<Place> {
         val words = query.replace(nearWords, " ").trim().replace(Regex("\\s+"), " ").ifEmpty { query.trim() }
         val key = Prefs.settings.value.tomtomKey.trim()
         if (key.isEmpty()) return nearestFirst(photon(words))
@@ -230,7 +238,7 @@ object NavRepo {
                     val result = runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { options(f, p, Prefs.settings.value.useTolls) } }
                     if (preview.value?.dest != p) return@launch
                     result.onSuccess { preview.value = Preview(p, it) }
-                        .onFailure { preview.value = Preview(p, error = "Can't get a route. Trying again.") }
+                        .onFailure { preview.value = Preview(p, error = if (OfflineAreas.online()) "Can't get a route. Trying again." else "No offline route. Both points need connected roads in one saved area.") }
                 }
                 if (preview.value?.options.isNullOrEmpty()) delay(5000)
             }
@@ -438,7 +446,7 @@ object NavRepo {
         val (at, off) = hit
         // Off the line for two readings in a row (one could be a GPS jump), then ask at most every 3 seconds
         if (off > 50 && f.speedMps > 2 && f.accuracy < 40) offCount++ else offCount = 0
-        if (offCount >= 2 && !GuidanceSignal.online.value) {
+        if (offCount >= 2 && !GuidanceSignal.online.value && OfflineAreas.saved.value.isEmpty()) {
             nav.value = n.copy(error = "Off route · Waiting for internet")
             return
         }
@@ -560,7 +568,10 @@ object NavRepo {
      * save at least 2 minutes (or there is no other way), and never come first if a free one exists.
      */
     private fun options(f: Fix, d: Place, allowTolls: Boolean): List<Route> {
-        val all = routes(f, d, allowTolls)
+        val remote = if (OfflineAreas.online()) runCatching { routes(f, d, allowTolls) }.getOrNull() else null
+        val all = remote?.takeIf { it.isNotEmpty() } ?: listOf(
+            OfflineAreas.route(f, d, allowTolls) ?: error("No offline path")
+        )
         val distinct = ArrayList<Route>()
         all.sortedBy { it.seconds }.forEach { r ->
             if (distinct.none { it.toll == r.toll && sameRoad(r, it) && sameRoad(it, r) }) distinct += r

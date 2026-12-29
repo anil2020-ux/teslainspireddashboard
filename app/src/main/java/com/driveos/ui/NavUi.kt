@@ -104,7 +104,7 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
         Column(modifier.card().background(turnCard).blockTouches().padding(22.dp)) {
             T(if (weak) "Weak GPS" else "Off route", 28, C.amber, FontWeight.SemiBold)
             T(if (weak) "Guidance paused until position is reliable"
-                else if (online) "Reconnecting to your route" else "Waiting for internet to reroute", 19, C.text)
+                else if (online) "Reconnecting to your route" else "Checking saved roads · reconnect if unavailable", 19, C.text)
         }
         return
     }
@@ -116,7 +116,7 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
     val fill by animateColorAsState(if (soon) (if (mono) Color(0xF52E2E2E) else lerp(accent, Color.Black, 0.4f)) else turnCard, tween(350), label = "soon")
     Column(modifier.card().background(fill).blockTouches()) {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!online && !n.arrived) T("Offline · Saved directions only", 16, C.amber, FontWeight.Medium)
+            if ((!online || n.route?.offline == true) && !n.arrived) T(if (n.route?.offline == true) "Offline route · Check road signs" else "Offline · Saved directions", 16, C.amber, FontWeight.Medium)
             if (step == null) {
                 T(n.error ?: "Finding the best route", 28, weight = FontWeight.SemiBold)
                 T(n.dest.name, 20, C.text, maxLines = 2)
@@ -261,7 +261,7 @@ fun RouteChooser(p: Preview, s: AppSettings, modifier: Modifier) {
                         if (r.toll) T("TOLL ROAD", 13, C.amber, FontWeight.Bold)
                     }
                     T("${NavRepo.distanceText(r.meters, s)}  \u2022  arrive $eta", 15, trafficColor(r))
-                    val traffic = if (!r.live) "No live traffic" else if (r.delaySec >= 60) "${r.delaySec / 60} min of traffic" else "Light traffic"
+                    val traffic = if (r.offline) "Offline estimate · Check signs" else if (!r.live) "No live traffic" else if (r.delaySec >= 60) "${r.delaySec / 60} min of traffic" else "Light traffic"
                     T(listOfNotNull(r.via?.let { "Via $it" }, traffic).joinToString(" \u00b7 "), 13, C.dim, maxLines = 1)
                 }
             }

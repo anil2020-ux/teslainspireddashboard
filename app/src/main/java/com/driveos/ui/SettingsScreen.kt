@@ -235,6 +235,7 @@ private fun LookPicker(s: AppSettings) {
 
 @Composable
 private fun MapTab(s: AppSettings) {
+    OfflineMapSettings()
     SettingRow("Night map look") { LookPicker(s) }
     SettingRow("Marker shape") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
