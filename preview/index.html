@@ -17,6 +17,8 @@
   #dot{width:8px;height:8px;border-radius:50%;background:#667085}
   .live #dot{background:#32D583;box-shadow:0 0 0 4px rgba(50,213,131,.2)}
   #sheet{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:460px;margin:0 auto;border-radius:30px;padding:20px 20px 18px}
+  #head{display:flex;gap:14px;align-items:center}
+  #face{width:54px;height:54px;border-radius:50%;object-fit:cover;flex:none;border:2px solid rgba(255,255,255,.18)}
   h1{font-size:21px;font-weight:700;letter-spacing:-.02em}
   #status{color:var(--soft);font-size:15px;margin-top:3px}
   #stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -46,7 +48,7 @@
 <div id="map"></div>
 <div id="chip" class="glass"><i id="dot"></i><span id="chipText">DriveOS</span></div>
 <div id="sheet" class="glass">
-  <h1 id="title">DriveOS</h1><div id="status">Connecting…</div>
+  <div id="head"><img id="face" class="hidden" alt=""><div><h1 id="title">DriveOS</h1><div id="status">Connecting…</div></div></div>
   <div id="stats" class="hidden">
     <div class="stat"><b id="s1"></b><span id="l1"></span></div>
     <div class="stat"><b id="s2"></b><span id="l2"></span></div>
@@ -60,6 +62,6 @@
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="share.js?v=20"></script>
+<script src="share.js?v=21"></script>
 </body>
 </html>
