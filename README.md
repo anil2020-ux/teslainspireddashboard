@@ -20,6 +20,83 @@ Map: OpenFreeMap © OpenMapTiles Data from OpenStreetMap. Weather: Open-Meteo.co
 
 `app/debug.keystore` is a throwaway test key so new builds install over old ones. Don't use it for a store release.
 
+## Offline maps and basic local routing
+
+While parked and online, open **Settings → Map & marker → Offline maps → Manage**. Select GPS or a recent destination, choose a square 2, 4 or 10 km wide, then tap Download. Wi-Fi is recommended. Wait for **Available offline** before disconnecting. The app downloads OpenFreeMap vector tiles through MapLibre and a separate OpenStreetMap extract via public Overpass servers. The requested geographic bounds are sent to those services. Downloaded road files stay in app-private storage excluded from Android backup. Removal deletes those files and releases the MapLibre region. MapLibre may retain shared tiles in its ordinary cache.
+
+- The map can use saved tiles without an active route. Offline search covers downloaded street names, mapped address points and businesses. It does not interpolate missing house numbers.
+- Try a short route inside one area in airplane mode with GPS enabled. Verify that the preview says **Offline estimate**, start guidance, then safely deviate on another mapped road in that area. Reconnect to restore online requests. The app prefers online results when available.
+- Both endpoints and the entire path must fit inside one saved area. The local engine uses road-class speeds, one-way and access tags, basic node turn restrictions and approximate turn angles. It can miss complex junctions, temporary restrictions and private access. It snaps the destination to a nearby road. Follow posted signs. Offline estimates exclude live traffic and current weather.
+- Public servers may reject or time out on requests. The app caps road responses at six million characters and stops map downloads above 100 MiB. Try a smaller area in dense cities. Downloads are manual. For an update, download a replacement before removing the old area. Large regional packages, cross-area routing and automatic updates are outside this first version.
+
+## Local and route weather
+
+Tap the weather chip to see the town, current conditions, wind and precipitation chance. The parked view has four six-hour pages and a seven-day outlook including today. The driving view shows the next four hours. Android's geocoder supplies the place name. Coordinates appear when a name is unavailable. The displayed location belongs to the last successful weather update. The app checks for a refresh every minute and requests fresh data after about 15 minutes or a few kilometres of travel.
+
+Starting guidance requests forecasts for up to seven points along the active route, up to two hours ahead. DriveOS uses the route's travel times and the nearest hourly forecast in UTC. The guide shows the first forecast hazard when the next maneuver is more than 500 metres away. Voice directions can announce each hazard type once per route within 15 minutes, subject to alert mute. Timing and duration are estimates based on sampled locations. Short or highly localized events may be missed.
+
+Open-Meteo receives the current forecast coordinates and, during navigation, sampled route coordinates rounded to three decimal places. Android's location provider may use a network service for place names. No new API key is required. Route weather refreshes every ten minutes while connected and expires after twenty minutes. The app clears route weather when guidance ends or a new route replaces the old one.
+
+## Tap a business or map location for its address
+
+### How to use it
+
+1. While parked, pan to any town. You can browse Austin while the tablet is in San Marcos. The lookup uses the place you select, even when it is far from the car.
+2. Tap a visible business logo, name or point-of-interest dot. DriveOS uses the business marker's geographic coordinates. For an unmarked building or street, zoom in to street level (zoom 15 or higher) and tap the point. Long-press to select a point at any zoom.
+3. A blue dot marks the selection. The card shows the name, then the address when available. Tap **Close** or use Back to dismiss it. Tap another location to replace it.
+4. Tap **Directions** to see route options from the car to the selected point. The destination keeps the original coordinates even if the displayed address belongs to a nearby building. Wait for the address before tapping Directions if you want it in the route preview and recent places. Directions is available immediately with coordinates while lookup is pending.
+
+### What the card means
+
+| Display | Meaning |
+| --- | --- |
+| Business name and numbered address | The closest provider or downloaded record with a matching name and a numbered street address within 100 metres. A match does not verify a storefront, suite or driveway. |
+| **Near ·** followed by an address or street | A nearby result within 50 metres. This is an approximation, including when you pin an unmarked spot. |
+| **Address unavailable** and coordinates | No suitable result. You can still route to those coordinates when routing data is available. |
+
+Records can omit the house number, locality, state or postal code. DriveOS displays available fields. Tapping a blank space below zoom 15 keeps the existing dashboard peek action. Selection is disabled while moving or choosing routes. Opening a card alone does not start navigation or save a recent destination.
+
+### Data sources and implementation
+
+- `ui/MapLayer.kt` and `ui/MapAddressCard.kt` query the rendered brand, name and POI layers. A label can extend away from its marker, so the feature geometry takes priority over the finger position. `ui/DriveOSApp.kt` displays the card and dismisses it when driving resumes. `ui/NavUi.kt` shows destination details in the route chooser.
+- `service/MapAddress.kt` ranks candidates using the selected coordinates and compares names without case, punctuation or spacing. Online lookups can send the selected coordinates and business name to TomTom when a key is configured, then Photon if needed. Photon uses OpenStreetMap data and works without a TomTom key. The lookup does not need the car's GPS position. Each card owns its own asynchronous lookup so an earlier result cannot replace a newer selection.
+- `service/OfflineAreas.kt` and `service/LocalRoads.kt` look for address tags in saved areas that contain the selected point. Offline coverage varies. A cached map image alone cannot supply address records.
+
+### Checks on the tablet
+
+Try a distant chain restaurant, a second branch of the same chain, a street without a label, and two taps in quick succession. Verify the selected dot and address change together. Check a downloaded area in airplane mode and compare it to a point outside coverage. Confirm that Close leaves existing guidance alone and Directions previews the selected point.
+
+## Departure, replay and home farewell
+
+Each driver can turn these features on or off in **Settings → Vehicle**. All three are enabled by default.
+
+- **Departure briefing** appears when you start navigation while stopped. It lasts up to ten seconds and closes when you move. It can show a traffic delay of at least three minutes, tolls, forecast hazards as they become available, and whether the current fuel estimate leaves less than 40 miles at arrival. A low, unplugged tablet battery at 20% or less triggers a charging reminder. DriveOS does not receive the vehicle's EV battery level.
+- **Trip replay** is under **Trips → tap a drive** while parked. The moving dot follows sampled GPS positions over about twelve seconds. Amber dots mark pauses of at least one minute followed by movement. They may include traffic stops. The replay is approximate. Work and Personal are optional labels. Erasing the trail leaves totals and the label intact. Drives recorded before installation have no trail.
+- **Privacy**. The GPS trail, labels and driver mileage shares are in a separate app-private SQLite database excluded from Android backup and trip CSV. Anyone using Trips on the tablet can review saved drives. MapLibre may request background map tiles for the displayed area. Disable recording before departure to keep only trip statistics. Turning recording off does not delete older trails.
+- **Home farewell** uses the driver selected during the last accepted movement. Save Home under that profile. Each accepted interval counts toward the selected driver's local calendar day. Today's personal total starts with drives recorded by this version. Previous trips lack driver attribution.
+- After a qualifying drive, disconnecting external power while stopped within 100 metres of that driver's Home shows a ten-second farewell. A stopped GPS fix within 30 seconds with accuracy of 35 metres or better is required. Navigation can already have ended. The greeting follows daylight and uses recent weather when available. An active call suppresses it. Speech follows Voice directions, alert mute and alerts-only preferences.
+- Automatic lock still needs **Settings → Display → Screen follows car power** and Android device admin permission. Reconnecting power or resuming motion cancels pending lock. The tablet must have battery or retained power. Software cannot delay a physical loss of electricity.
+
+### Tablet checks
+
+Start a route while stopped and verify that movement dismisses the briefing. Drive as one profile, stop safely, switch drivers and continue. At the second driver's Home, disconnect external power. Check the name and personal mileage, then reconnect before ten seconds and verify the screen stays on. Repeat with a completed drive away from Home and with an idle ignition cycle. Neither should show the farewell. While parked, test replay, pause, tagging, and trail removal after restarting the app.
+
+## Ignition and trip history
+
+On a tablet wired to switched power, DriveOS uses Android's external power events as the ignition signal. The screen and music power switches are independent. Battery-only devices still use automatic stop detection.
+
+- A drive requires a GPS speed of at least 5 mph to start, two accepted movement intervals and at least 0.1 mile. An idle power cycle leaves the previous parking spot and trip history alone.
+- The tracker updates one row during the drive, roughly every 15 seconds while moving and at a stop. A stop also provides a recovery point if the unit shuts down abruptly. Disconnecting power while stopped finalizes the drive and shows the parking spot. A loose cable at speed defers completion until a stop or reconnection. A hard power cut can lose readings since the last checkpoint.
+- While parked, open **Trips → Calendar**. Trips belong to the local date they started, even across midnight. Duration includes intermediate stops and excludes waiting after the final stop. Average speed uses moving time. **All trips** clears the filter. **Export all** writes the entire history to CSV without parking coordinates.
+- Gallons are estimated from distance and the MPG setting at departure. Existing records without stored fuel estimates use current MPG. Costs use the current price per gallon.
+
+### Head unit checks
+
+1. Note the existing trip count and parking spot. Cycle ignition without moving. Both should stay unchanged.
+2. Drive beyond the minimum, stop for several minutes with power on, then continue. Park and turn off the ignition. Verify one drive and the final spot after restart.
+3. Check the date totals against the CSV. Change MPG and confirm the new trip retains its gallons. Select an empty date and return to all trips.
+4. With a passenger observing, confirm that moving hides the calendar and history.
+
 ## Smart map handoff for Claude
 
 ### Scope and branch

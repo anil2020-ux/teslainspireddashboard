@@ -4,7 +4,12 @@
     "name": "0.10.11",
     "features": [
       "Cleaner Settings: grouped cards, icons and simpler wording",
-      "API keys have their own page and stay hidden after you save them"
+      "API keys have their own page and stay hidden after you save them",
+      "Offline maps: save small areas and get basic directions without internet",
+      "Hourly and 7-day weather, with warnings for weather along your route",
+      "Parking and trip history, departure briefing, trip replay and a home farewell",
+      "Tap a business or map pin to see its address",
+      "Testing switch in About: use Settings and updates while moving"
     ]
   },
   {

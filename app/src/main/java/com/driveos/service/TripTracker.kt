@@ -3,111 +3,138 @@ package com.driveos.service
 import android.content.Context
 import android.location.Location
 import com.driveos.data.Fix
+import com.driveos.data.DriveJournal
+import com.driveos.data.DriveLog
+import com.driveos.data.Drivers
+import com.driveos.data.Prefs
 import com.driveos.data.TripsRepo
 
-/**
- * Turns GPS fixes into trips.
- * A trip starts above 5 mph and ends when [ParkSense] says the car is parked, or when the service stops.
- * GPS jitter while parked and impossible jumps are thrown away.
- */
+/** Use external power as ignition where available. Battery-only devices retain ParkSense. */
 object TripTracker {
-    private const val START_MPH = 5f
-    private const val GPS_GAP_MS = 3 * 60_000L
-    private const val SAVE_EVERY_MS = 15_000L
     private const val MIN_TRIP_MILES = 0.1
-
+    // null = battery-only fallback, false = ignition off
+    private var log = DriveLog()
+    private var powered: Boolean? = null
+    private var unpluggedInMotion = false
+    private var last: Fix? = null
+    private var start = 0L
     private var tripId = -1L
-    private var tripMiles = 0.0
+    private var miles = 0.0
+    private var segments = 0
+    private var mpg = 1f
     private var maxMph = 0f
     private var movingMs = 0L
-    private var last: Fix? = null
     private var stillSince = 0L
     private var lastSave = 0L
-    private var hadPower = false
     private var arrived = false
 
-    val active: Boolean get() = tripId >= 0
+    fun homeDriver(context: Context) = log.driver?.takeIf { driver ->
+        val fix = last ?: return@takeIf false
+        qualified && Prefs.farewellEnabled(context, driver.id) &&
+            DriveMoments.atHome(fix, CarFeaturesRepo.home(context, driver.id), System.currentTimeMillis())
+    }
+
+    fun connected() {
+        if (start == 0L) last = null
+        unpluggedInMotion = false
+        powered = true
+    }
+
+    fun disconnected(context: Context, moving: Boolean = false) {
+        // A loose plug at speed should not split a drive.
+        if (moving) {
+            unpluggedInMotion = true
+            return
+        }
+        finish(context)
+        powered = false
+    }
 
     fun onFix(context: Context, f: Fix) {
-        if (f.accuracy > 35f) return
-        val now = f.time
+        if (f.accuracy > 35f || powered == false) return
         val prev = last
+        if (prev == null) {
+            if (powered == null && ParkSense.charging(context)) powered = true
+            last = f
+            return
+        }
+        val dt = f.time - prev.time
+        if (dt <= 0) return
+        if (dt > 180_000 && powered != true) finish(context)
         last = f
-
-        if (prev != null) {
-            val dtMs = now - prev.time
-            if (dtMs <= 0) return
-            if (dtMs > GPS_GAP_MS) {
-                if (tripId >= 0) endTrip(context, prev.time, prev)
-                stillSince = 0L
-                return
-            }
+        val moving = f.speedMps > 1f
+        if (moving && dt < 60_000) {
             val out = FloatArray(1)
             Location.distanceBetween(prev.lat, prev.lon, f.lat, f.lon, out)
             val meters = out[0].toDouble()
-            val impliedMps = meters / (dtMs / 1000.0)
-            val moving = f.speedMps > 1.0f
-            val plausible = impliedMps < 70.0 && dtMs < 60_000
-
-            if (moving && plausible && meters > 0.5) {
-                if (tripId < 0 && f.mph >= START_MPH) startTrip(now)
-                if (tripId >= 0) {
-                    val miles = meters / 1609.344
-                    tripMiles += miles
-                    TripsRepo.addMiles(miles)
-                    movingMs += dtMs
-                    if (f.mph > maxMph) maxMph = f.mph
+            if (meters > 0.5 && meters * 1000 / dt < 70 && (start != 0L || f.mph >= 5f)) {
+                if (start == 0L) {
+                    start = prev.time
+                    mpg = Prefs.settings.value.mpg.coerceAtLeast(1f)
                 }
+                val delta = meters / 1609.344
+                val alreadyCounting = qualified
+                if (stillSince != 0L && f.time - stillSince >= 60_000) log.mark(prev, true)
+                log.move(prev, f, delta, Drivers.active.value, Prefs.settings.value.recordReplay)
+                miles += delta
+                segments++
+                movingMs += dt
+                maxMph = maxOf(maxMph, f.mph)
+                // Credit pending mileage once, after movement is confirmed.
+                if (qualified) TripsRepo.addMiles(if (alreadyCounting) delta else miles)
             }
         }
-
-        if (f.speedMps > 1.0f) {
+        if (unpluggedInMotion && !moving) {
+            disconnected(context)
+            return
+        }
+        if (start == 0L) return
+        val justStopped = !moving && stillSince == 0L
+        if (moving) {
             stillSince = 0L
             arrived = false
-            if (ParkSense.charging(context)) hadPower = true
-        } else if (stillSince == 0L) stillSince = now
-        // The route closes itself a few seconds after arriving, so remember that it happened
+        } else if (justStopped) stillSince = f.time
         if (NavRepo.nav.value?.arrived == true) arrived = true
-
-        if (tripId >= 0) {
-            val stopped = if (stillSince > 0) now - stillSince else 0L
-            val parked = stopped > 0 && ParkSense.parked(
-                stopped, hadPower && !ParkSense.charging(context), arrived,
-                stopped >= 60_000 && ParkSense.offRoad(f), ParkSense.inJam(),
-            )
-            // The trip ended when the car stopped, not when we became sure of it
-            if (parked) endTrip(context, stillSince, f)
-            else if (now - lastSave > SAVE_EVERY_MS) save(now)
+        val stopped = if (moving) 0L else f.time - stillSince
+        if (powered != true && stopped > 0 && ParkSense.parked(
+                stopped, false, arrived, stopped >= 60_000 && ParkSense.offRoad(f), ParkSense.inJam()
+            )) {
+            finish(context)
+        } else if (qualified && (tripId < 0 || justStopped || moving && f.time - lastSave >= 15_000)) {
+            save(context, f, false)
         }
+    }
+
+    private val qualified get() = segments >= 2 && miles >= MIN_TRIP_MILES
+
+    private fun save(context: Context, f: Fix, finished: Boolean) {
+        val end = if (stillSince > 0) stillSince else f.time
+        tripId = TripsRepo.checkpoint(tripId, start, end, miles, maxMph.toDouble(), movingMs / 1000, miles / mpg)
+        if (tripId >= 0) {
+            if (finished || stillSince > 0) log.mark(f.copy(time = end))
+            DriveJournal.checkpoint(tripId, log.pending, log.shares)
+            log.pending.clear()
+        }
+        lastSave = f.time
+        CarFeaturesRepo.saveParked(context, f, finished)
+        TripsRepo.refresh()
     }
 
     fun finish(context: Context) {
-        if (tripId >= 0) endTrip(context, System.currentTimeMillis(), last)
+        if (qualified) last?.let { save(context, it, true) }
         TripsRepo.flushTotal()
-    }
-
-    private fun startTrip(now: Long) {
-        tripId = TripsRepo.insert(now)
-        tripMiles = 0.0
+        last = null
+        log = DriveLog()
+        start = 0L
+        tripId = -1L
+        miles = 0.0
+        segments = 0
         maxMph = 0f
         movingMs = 0L
-        lastSave = now
-        hadPower = false
-    }
-
-    private fun save(now: Long) {
-        TripsRepo.update(tripId, now, tripMiles, maxMph.toDouble(), movingMs / 1000)
-        lastSave = now
-        TripsRepo.refresh()
-    }
-
-    private fun endTrip(context: Context, now: Long, endpoint: Fix?) {
-        // Keep the early stop snapshot for power loss, then finalize at the last good fix.
-        if (endpoint != null && tripMiles >= MIN_TRIP_MILES) CarFeaturesRepo.saveParked(context, endpoint)
-        if (tripMiles < MIN_TRIP_MILES) TripsRepo.delete(tripId)
-        else TripsRepo.update(tripId, now, tripMiles, maxMph.toDouble(), movingMs / 1000)
-        tripId = -1
-        TripsRepo.flushTotal()
-        TripsRepo.refresh()
+        stillSince = 0L
+        lastSave = 0L
+        arrived = false
+        unpluggedInMotion = false
+        powered = null
     }
 }

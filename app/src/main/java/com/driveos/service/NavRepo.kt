@@ -38,7 +38,7 @@ data class Jam(val from: Double, val to: Double, val heavy: Boolean, val delaySe
 /** [lats]/[lons] is the line on the map, [along] the meters from the start at each point. */
 /** [tolls] are the stretches that cost money, in meters from the start. */
 class Route(val lats: DoubleArray, val lons: DoubleArray, val along: DoubleArray, val steps: List<NavStep>, val seconds: Double, val live: Boolean = false, val delaySec: Int = 0, val tolls: List<ClosedFloatingPointRange<Double>> = emptyList(), val jams: List<Jam> = emptyList(),
-    internal val times: List<Pair<Double, Double>> = emptyList()) {
+    internal val times: List<Pair<Double, Double>> = emptyList(), val offline: Boolean = false) {
     internal val timing = RouteTiming(along.lastOrNull() ?: 0.0, seconds, times)
     val meters: Double get() = along.lastOrNull() ?: 0.0
     val toll: Boolean get() = tolls.isNotEmpty()
@@ -136,6 +136,14 @@ object NavRepo {
      * TomTom knows far more businesses and addresses. Photon fills in without a key, or if TomTom fails.
      */
     fun search(query: String): List<Place> {
+        if (OfflineAreas.online()) {
+            val found = runCatching { onlineSearch(query) }.getOrDefault(emptyList())
+            if (found.isNotEmpty()) return found
+        }
+        return nearestFirst(OfflineAreas.search(query)).take(12)
+    }
+
+    private fun onlineSearch(query: String): List<Place> {
         val words = query.replace(nearWords, " ").trim().replace(Regex("\\s+"), " ").ifEmpty { query.trim() }
         val key = Prefs.settings.value.tomtomKey.trim()
         if (key.isEmpty()) return nearestFirst(photon(words))
@@ -230,7 +238,7 @@ object NavRepo {
                     val result = runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { options(f, p, Prefs.settings.value.useTolls) } }
                     if (preview.value?.dest != p) return@launch
                     result.onSuccess { preview.value = Preview(p, it) }
-                        .onFailure { preview.value = Preview(p, error = "Can't get a route. Trying again.") }
+                        .onFailure { preview.value = Preview(p, error = if (OfflineAreas.online()) "Can't get a route. Trying again." else "No offline route. Both points need connected roads in one saved area.") }
                 }
                 if (preview.value?.options.isNullOrEmpty()) delay(5000)
             }
@@ -252,6 +260,14 @@ object NavRepo {
         faster.value = null
         use(p.dest, r, Prefs.settings.value.useTolls || r.toll, null, false)
         spoken.clear()
+        if (Prefs.settings.value.briefing && (DriveState.fix.value?.speedMps ?: 0f) <= 1f) {
+            DriveMoments.departure.value = p.dest
+            val started = generation
+            scope.launch {
+                delay(10_000)
+                if (generation == started || DriveMoments.departure.value === p.dest) DriveMoments.departure.value = null
+            }
+        }
         say("Starting route to ${p.dest.name}" + if (r.toll) ". This route has a toll road" else "")
     }
 
@@ -297,7 +313,7 @@ object NavRepo {
         say("Continuing to ${next.destination.name}")
     }
 
-    fun stop() { generation++; nav.value = null; faster.value = null; stopMenu.value = false; pickingStop.value = false }
+    fun stop() { DriveMoments.departure.value = null; RouteWeather.reset(); generation++; nav.value = null; faster.value = null; stopMenu.value = false; pickingStop.value = false }
 
     fun switchToFaster() {
         val n = nav.value ?: return
@@ -317,7 +333,7 @@ object NavRepo {
         refresh: Boolean = false,
     ) {
         generation++
-        if (!refresh) { eta = DriveEta(); retryClosureAt = 0L }
+        if (!refresh) { RouteWeather.reset(); eta = DriveEta(); retryClosureAt = 0L }
         segment = 0; offCount = 0
         val fix = DriveState.fix.value
         val initial = if (fix == null) r.seconds else eta.estimate(r.timing, 0.0, fix.time, fix.speedMps, fix.accuracy)
@@ -360,9 +376,9 @@ object NavRepo {
             return
         }
         val now = System.currentTimeMillis()
-        val request = automatic && !routing && !checking && now >= retryClosureAt && preview.value == null
+        val request = automatic && GuidanceSignal.online.value && !GuidanceSignal.weak.value && !routing && !checking && now >= retryClosureAt && preview.value == null
         val note = when {
-            !automatic -> "Follow posted detours"
+            !automatic || !GuidanceSignal.online.value -> "Follow posted detours"
             request || routing -> "Checking alternatives"
             else -> n.closureNote.ifEmpty { "Checking alternatives" }
         }
@@ -428,16 +444,24 @@ object NavRepo {
         val r = n.route ?: return
         if (n.arrived) return
 
+        if (!GuidanceSignal.accept(f, now)) {
+            offCount = 0
+            return
+        }
         // Look near the last position first, then along the whole line
         var hit = nearest(r, f, segment, minOf(segment + 60, r.lats.size - 2))
         if (hit.second > 40) hit = nearest(r, f, 0, r.lats.size - 2)
         val (at, off) = hit
         // Off the line for two readings in a row (one could be a GPS jump), then ask at most every 3 seconds
         if (off > 50 && f.speedMps > 2 && f.accuracy < 40) offCount++ else offCount = 0
+        if (offCount >= 2 && !GuidanceSignal.online.value && OfflineAreas.saved.value.isEmpty()) {
+            nav.value = n.copy(error = "Off route · Waiting for internet")
+            return
+        }
         if (offCount >= 2 && now - lastRouteAt >= 3_000) { reroute(); return }
         if (off > 50) return
         // Look at traffic every minute, but not right before a turn
-        if (n.closureM == null && r.live && now - lastRouteAt > 60_000 && n.toNextM > 400) checkTraffic()
+        if (GuidanceSignal.online.value && n.closureM == null && r.live && now - lastRouteAt > 60_000 && n.toNextM > 400) checkTraffic()
         val tollIn = r.tolls.firstOrNull { it.endInclusive > at }?.let { it.start - at }
         if (tollIn != null && tollIn in 50.0..800.0 && spoken.add("toll" + key(r, at + tollIn))) say("Toll road ahead")
 
@@ -552,7 +576,10 @@ object NavRepo {
      * save at least 2 minutes (or there is no other way), and never come first if a free one exists.
      */
     private fun options(f: Fix, d: Place, allowTolls: Boolean): List<Route> {
-        val all = routes(f, d, allowTolls)
+        val remote = if (OfflineAreas.online()) runCatching { routes(f, d, allowTolls) }.getOrNull() else null
+        val all = remote?.takeIf { it.isNotEmpty() } ?: listOf(
+            OfflineAreas.route(f, d, allowTolls) ?: error("No offline path")
+        )
         val distinct = ArrayList<Route>()
         all.sortedBy { it.seconds }.forEach { r ->
             if (distinct.none { it.toll == r.toll && sameRoad(r, it) && sameRoad(it, r) }) distinct += r

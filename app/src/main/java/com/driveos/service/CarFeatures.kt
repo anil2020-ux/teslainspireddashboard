@@ -16,8 +16,6 @@ enum class SavedPlaceSlot { HOME, WORK, FAVORITE }
 /** Driver-scoped saved places and the last automatically recorded parking position. */
 object CarFeaturesRepo {
     val parked = MutableStateFlow<Place?>(null)
-    private var moved = false
-    private var fast = 0
     /** A "play ..." voice request waiting for the music screen to pick it up. */
     val voiceMusic = MutableStateFlow<String?>(null)
 
@@ -28,6 +26,9 @@ object CarFeaturesRepo {
         "driveos_car_${Drivers.active.value.id}", Context.MODE_PRIVATE,
     )
 
+    fun home(context: Context, id: String): Place? = decode(context.getSharedPreferences(
+        "driveos_car_$id", Context.MODE_PRIVATE).getString(SavedPlaceSlot.HOME.name, null))
+
     fun get(context: Context, slot: SavedPlaceSlot): Place? = decode(prefs(context).getString(slot.name, null))
 
     fun save(context: Context, slot: SavedPlaceSlot, place: Place) {
@@ -36,26 +37,16 @@ object CarFeaturesRepo {
 
     fun loadParked(context: Context) { parked.value = decode(car(context).getString("PARKED", null)) }
 
-    fun saveParked(context: Context, fix: Fix) {
+    fun saveParked(context: Context, fix: Fix, finished: Boolean) {
+        if (!finished && fix.speedMps > 1f) {
+            parked.value = null
+            return
+        }
         val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(fix.time))
         val place = Place("Parked car", "Parked at $at", fix.lat, fix.lon)
         car(context).edit().putString("PARKED", encode(place)).apply()
-        parked.value = place
-    }
-
-    /**
-     * Called from the GPS service. The spot is saved as soon as the car stops, because a head unit
-     * loses power without warning when the engine is turned off. Driving off forgets it.
-     */
-    fun onFix(context: Context, fix: Fix) {
-        if (fix.accuracy > 35f) return
-        if (fix.mph >= 5f) {
-            // Two readings in a row, so one GPS jump doesn't forget where the car is
-            if (++fast == 2) { moved = true; parked.value = null; car(context).edit().remove("PARKED").apply() }
-            return
-        }
-        fast = 0
-        if (moved && fix.mph < 2f) { saveParked(context, fix); moved = false }
+        // Keep one recovery point for a hard shutdown, hidden during the drive.
+        parked.value = if (finished) place else null
     }
 
     fun nearestGas(): Place? = runCatching {

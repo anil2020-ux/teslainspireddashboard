@@ -133,7 +133,7 @@ fun SettingsScreen(s: AppSettings, modifier: Modifier, onDone: () -> Unit) {
                     Tab.DRIVERS -> Column(Modifier.padding(top = 18.dp)) { DriversTab() }
                     Tab.KEYS -> KeysTab(s)
                     Tab.COMPAT -> CompatTab()
-                    Tab.ABOUT -> AboutTab()
+                    Tab.ABOUT -> AboutTab(s)
                 }
             }
         }
@@ -362,6 +362,7 @@ private fun MapTab(s: AppSettings) {
             Toggle(s.zoomWithSpeed, "Zoom out with speed") { on -> Prefs.update { it.copy(zoomWithSpeed = on) } }
         }
     }
+    Section("Offline maps") { OfflineMapSettings() }
     Section("Routes") {
         SettingRow("Use toll roads", "Off: a toll road is only offered if it saves time") {
             Toggle(s.useTolls, "Use toll roads") { on -> Prefs.update { it.copy(useTolls = on) } }
@@ -499,6 +500,17 @@ private fun VehicleTab(s: AppSettings) {
     }
     }
     GarageSettings(VehicleMath.odometer(s, sum.totalMiles))
+    Section("Trips and arrivals") {
+    SettingRow("Departure briefing", "Show route conditions for ten seconds when parked") {
+        Toggle(s.briefing, "Briefing") { on -> Prefs.update { it.copy(briefing = on) } }
+    }
+    SettingRow("Home farewell", "After a drive, wait ten seconds before screen lock at the last driver's saved Home") {
+        Toggle(s.farewell, "Goodbye") { on -> Prefs.update { it.copy(farewell = on) } }
+    }
+    SettingRow("Trip replay", "Record local GPS trails visible to tablet users. Changes apply to new drives.") {
+        Toggle(s.recordReplay, "Record") { on -> Prefs.update { it.copy(recordReplay = on) } }
+    }
+    }
     Section("On the dashboard") {
     SettingRow("Show miles left on dashboard", "Estimated from fill-ups, tank size and mpg") {
         Toggle(s.showRange, "Show miles left on dashboard") { on -> Prefs.update { it.copy(showRange = on) } }
@@ -551,7 +563,7 @@ private fun Chip(st: Support) {
 }
 
 @Composable
-private fun AboutTab() {
+private fun AboutTab(s: AppSettings) {
     val context = LocalContext.current
     val status by Updater.status.collectAsStateWithLifecycle()
     var older by remember { mutableStateOf(false) }
@@ -569,6 +581,11 @@ private fun AboutTab() {
         Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             FeatureList(if (older) history else history.take(1))
             if (history.size > 1) Btn(if (older) "Show less" else "Show older versions", height = 44.dp) { older = !older }
+        }
+    }
+    Section("Testing") {
+        SettingRow("Use Settings while moving", "For test drives. Let a passenger tap, or pull over first.") {
+            Toggle(s.driveTesting, "Use Settings while moving") { on -> Prefs.update { it.copy(driveTesting = on) } }
         }
     }
     Section("Credits") {

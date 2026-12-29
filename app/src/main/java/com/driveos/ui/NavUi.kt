@@ -53,6 +53,7 @@ import com.driveos.data.AppSettings
 import com.driveos.data.DriveState
 import com.driveos.data.MapUi
 import com.driveos.data.Prefs
+import com.driveos.service.GuidanceSignal
 import com.driveos.service.NavRepo
 import com.driveos.service.Route
 import com.driveos.service.NavState
@@ -97,6 +98,16 @@ private val turnCard = Color(0xF50A0A0A)   // same near-black as the other cards
 /** The next turn, big, with the one after it. */
 @Composable
 fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
+    val online by GuidanceSignal.online.collectAsStateWithLifecycle()
+    val weak by GuidanceSignal.weak.collectAsStateWithLifecycle()
+    if (!n.arrived && n.route != null && (weak || n.error != null)) {
+        Column(modifier.card().background(turnCard).blockTouches().padding(22.dp)) {
+            T(if (weak) "Weak GPS" else "Off route", 28, C.amber, FontWeight.SemiBold)
+            T(if (weak) "Guidance paused until position is reliable"
+                else if (online) "Reconnecting to your route" else "Checking saved roads · reconnect if unavailable", 19, C.text)
+        }
+        return
+    }
     val steps = n.route?.steps
     val step = steps?.getOrNull(n.stepIndex)
     val soon = step != null && !n.arrived && n.toNextM < 150
@@ -105,6 +116,7 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
     val fill by animateColorAsState(if (soon) (if (mono) Color(0xF52E2E2E) else lerp(accent, Color.Black, 0.4f)) else turnCard, tween(350), label = "soon")
     Column(modifier.card().background(fill).blockTouches()) {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if ((!online || n.route?.offline == true) && !n.arrived) T(if (n.route?.offline == true) "Offline route · Check road signs" else "Offline · Saved directions", 16, C.amber, FontWeight.Medium)
             if (step == null) {
                 T(n.error ?: "Finding the best route", 28, weight = FontWeight.SemiBold)
                 T(n.dest.name, 20, C.text, maxLines = 2)
@@ -131,8 +143,14 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
                 AnimatedVisibility(!n.arrived && lanes.size > 1 && n.toNextM < 1600) { LaneRow(lanes) }
             }
         }
+        val weather by com.driveos.service.RouteWeather.ahead.collectAsStateWithLifecycle()
+        if (!n.arrived && n.toNextM > 500) weather?.let { alert ->
+            val span = if (alert.duration > 0) " · ~${alert.duration} min stretch" else ""
+            T("${alert.kind} in ~${alert.minutes} min$span", 16, C.amber, FontWeight.Medium,
+                Modifier.padding(start = 22.dp, bottom = 12.dp), maxLines = 1)
+        }
         val then = steps?.getOrNull(n.stepIndex + 1)
-        if (then != null && step != null && !n.arrived && step.towns.isBlank() && step.lanes.size < 2 && !step.leaving) Row(
+        if ((weather == null || n.toNextM <= 500) && then != null && step != null && !n.arrived && step.towns.isBlank() && step.lanes.size < 2 && !step.leaving) Row(
             Modifier.fillMaxWidth().background(Color(0x47000000)).padding(horizontal = 22.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -223,6 +241,7 @@ fun RouteChooser(p: Preview, s: AppSettings, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         T(p.dest.name, 22, weight = FontWeight.SemiBold, maxLines = 1)
+        if (p.dest.detail.isNotBlank()) T(p.dest.detail, 16, C.dim, maxLines = 3)
         if (p.options.isEmpty()) T(p.error ?: "Finding routes", 15, C.dim)
         val quickest = p.options.minOfOrNull { it.seconds } ?: 0.0
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -243,7 +262,7 @@ fun RouteChooser(p: Preview, s: AppSettings, modifier: Modifier) {
                         if (r.toll) T("TOLL ROAD", 13, C.amber, FontWeight.Bold)
                     }
                     T("${NavRepo.distanceText(r.meters, s)}  \u2022  arrive $eta", 15, trafficColor(r))
-                    val traffic = if (!r.live) "No live traffic" else if (r.delaySec >= 60) "${r.delaySec / 60} min of traffic" else "Light traffic"
+                    val traffic = if (r.offline) "Offline estimate · Check signs" else if (!r.live) "No live traffic" else if (r.delaySec >= 60) "${r.delaySec / 60} min of traffic" else "Light traffic"
                     T(listOfNotNull(r.via?.let { "Via $it" }, traffic).joinToString(" \u00b7 "), 13, C.dim, maxLines = 1)
                 }
             }

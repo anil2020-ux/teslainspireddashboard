@@ -6,6 +6,9 @@ import com.driveos.service.NowPlaying
 import androidx.activity.compose.BackHandler
 import android.content.ContentValues
 import android.os.Build
+import android.app.DatePickerDialog
+import androidx.compose.runtime.DisposableEffect
+import java.time.LocalDate
 import android.provider.MediaStore
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
@@ -410,41 +413,67 @@ fun WeatherPanel(s: AppSettings) {
     val context = LocalContext.current
     val weather by DriveState.weather.collectAsStateWithLifecycle()
     val w = weather
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        PanelTitle("Weather", w?.let { "Updated " + DateFormat.getTimeFormat(context).format(Date(it.updatedAt)) })
-        if (w == null) {
-            T("Waiting for GPS and internet.", 15, C.dim)
-            return@Column
+    if (w == null) {
+        T("Waiting for GPS and internet.", 18, C.dim)
+        return
+    }
+    val compact = carMoving()
+    val alert by com.driveos.service.RouteWeather.ahead.collectAsStateWithLifecycle()
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Column(Modifier.weight(1.45f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            T(w.location, 25, weight = FontWeight.SemiBold, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Glyph(weatherIcon(w.code), 54.dp, Color(0xFFF5C04A))
+                T(Fmt.temp(w.tempF, s), 42, weight = FontWeight.Bold)
+                Column {
+                    T(WeatherRepo.describe(w.code), 18, maxLines = 1)
+                    T("Feels like " + Fmt.temp(w.feelsF, s), 15, C.dim)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Stat("High / low", "${Fmt.temp(w.highF, s)} / ${Fmt.temp(w.lowF, s)}", Modifier.weight(1f))
+                Stat("Wind", "${Fmt.speed(w.windMph.toFloat(), s)} ${Fmt.speedUnit(s)} ${w.windDir}", Modifier.weight(1f))
+                Stat("Precip.", "${w.rainPct}%", Modifier.weight(1f))
+            }
+            alert?.let { T("On route · ${it.kind} in ~${it.minutes} min", 17, C.amber, maxLines = 1) }
+            T(if (compact) "Next 4 hours" else "Hourly forecast", 19, weight = FontWeight.Medium)
+            var page by remember(w.updatedAt) { mutableStateOf(0) }
+            val hours = if (compact) w.hourly.take(4) else w.hourly.drop(page * 6).take(6)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                hours.forEach { h ->
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(C.tile).padding(vertical = 9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val hour = if (s.clock24) "%02d:00".format(h.hour)
+                            else "${(h.hour + 11) % 12 + 1} " + if (h.hour < 12) "AM" else "PM"
+                        T(hour, 14, C.dim)
+                        Glyph(weatherIcon(h.code), 24.dp, LocalAccent.current)
+                        T(Fmt.temp(h.tempF, s), 19, weight = FontWeight.SemiBold)
+                        T("${h.rainPct}%", 14, C.dim)
+                    }
+                }
+            }
+            if (!compact) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Next 6 h", "7–12 h", "13–18 h", "19–24 h").forEachIndexed { i, label ->
+                    Btn(label, Modifier.weight(1f), if (page == i) LocalAccent.current else C.button,
+                        if (page == i) C.onAccent else C.text, 52.dp) { page = i }
+                }
+            }
+            T("Open-Meteo · Updated " + DateFormat.getTimeFormat(context).format(Date(w.updatedAt)), 13, C.dim)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Glyph(weatherIcon(w.code), 72.dp, Color(0xFFF5C04A))
-            Column {
-                T(Fmt.temp(w.tempF, s), 54, weight = FontWeight.Bold)
-                T("${WeatherRepo.describe(w.code)} · feels like ${Fmt.temp(w.feelsF, s)}", 15, C.dim)
+        if (!compact) Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            T("7-day forecast", 24, weight = FontWeight.SemiBold)
+            w.daily.forEach { d ->
+                Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(C.tile)
+                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    T(d.label, 16, modifier = Modifier.width(60.dp), maxLines = 1)
+                    Glyph(weatherIcon(d.code), 26.dp, LocalAccent.current)
+                    T(WeatherRepo.describe(d.code), 15, modifier = Modifier.weight(1f), maxLines = 1)
+                    T("${d.rainPct}%", 15, C.dim)
+                    T("${Fmt.temp(d.highF, s)} / ${Fmt.temp(d.lowF, s)}", 16)
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat("High / low", "${Fmt.temp(w.highF, s)} / ${Fmt.temp(w.lowF, s)}", Modifier.weight(1f))
-            Stat("Wind", "${Fmt.speed(w.windMph.toFloat(), s)} ${Fmt.speedUnit(s)} ${w.windDir}", Modifier.weight(1f))
-            Stat("Rain", "${w.rainPct}%", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            w.hourly.forEach { h ->
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(C.tile).padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) { T(h.label, 12, C.dim); T(Fmt.temp(h.tempF, s), 17, weight = FontWeight.SemiBold); T("${h.rainPct}%", 12, C.dim) }
-            }
-        }
-        w.daily.forEach { d ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                T(d.label, 15, modifier = Modifier.weight(1f))
-                T(WeatherRepo.describe(d.code) + if (d.rainPct >= 20) " ${d.rainPct}%" else "", 15, C.dim, modifier = Modifier.weight(2f))
-                T("${Fmt.temp(d.highF, s)} / ${Fmt.temp(d.lowF, s)}", 15)
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        T("Weather data by Open-Meteo.com", 11, C.dim)
     }
 }
 
@@ -462,9 +491,16 @@ fun TripsPanel(s: AppSettings) {
     val sum by TripsRepo.summary.collectAsStateWithLifecycle()
 
     val moving = carMoving()
+    var selected by remember { mutableStateOf<com.driveos.data.Trip?>(null) }
+    LaunchedEffect(moving) { if (moving) selected = null }
+    val trip = selected
+    if (!moving && trip != null) {
+        TripReplay(trip,s) { selected = null }
+        return
+    }
     val price = context.gasPrice()
-    fun cost(miles: Double) = if (price > 0 && s.mpg > 0) "$%.2f".format(miles / s.mpg * price) else "—"
-    LaunchedEffect(Unit) { TripsRepo.refresh() }
+    fun cost(gallons: Double) = if (price > 0) "$%.2f".format(gallons * price) else "—"
+    LaunchedEffect(s.mpg) { TripsRepo.refresh() }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Column(Modifier.width(396.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PanelTitle("Trips", VehicleMath.odometer(s, sum.totalMiles)?.let { "Odometer  " + Fmt.dist(it, s, 0) })
@@ -490,18 +526,40 @@ fun TripsPanel(s: AppSettings) {
                 }
             }
             listOf(Triple("This week", sum.week, sum.weekDriveSec),
-                Triple("This month", sum.month, sum.monthDriveSec)).forEach { (label, miles, seconds) ->
+                Triple("This month", sum.month, sum.monthDriveSec)).forEachIndexed { index, (label, miles, seconds) ->
                 Tile(Modifier.fillMaxWidth()) {
                     PanelTitle(label, hm(seconds))
-                    T("${Fmt.dist(miles, s)}   ·   ${cost(miles)}", 20, weight = FontWeight.SemiBold)
+                    T("${Fmt.dist(miles, s)}   ·   ${cost(if (index == 0) sum.weekGallons else sum.monthGallons)}", 20, weight = FontWeight.SemiBold)
                 }
             }
             ParkingDistance(s)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            var selection by rememberSaveable { mutableStateOf<String?>(null) }
+            val day = selection?.let { LocalDate.parse(it) }
+            var picking by remember { mutableStateOf(false) }
+            LaunchedEffect(moving) { if (moving) picking = false }
+            if (picking && !moving) {
+                DisposableEffect(Unit) {
+                    val initial = day ?: LocalDate.now()
+                    val dialog = DatePickerDialog(context, android.R.style.Theme_Material_Dialog_Alert,
+                        { _, y, m, d -> selection = LocalDate.of(y, m + 1, d).toString() },
+                        initial.year, initial.monthValue - 1, initial.dayOfMonth)
+                    dialog.datePicker.maxDate = System.currentTimeMillis()
+                    dialog.setOnDismissListener { picking = false }
+                    dialog.show()
+                    onDispose { dialog.dismiss() }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                T("Drive history", 26, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (!moving) Btn("Export CSV", Modifier.width(150.dp), height = 54.dp) {
+                T("Drive history", 24, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (!moving) {
+                    if (day != null) Btn("All trips", Modifier.width(110.dp), height = 54.dp) { selection = null }
+                    Spacer(Modifier.width(8.dp))
+                    Btn(day?.toString() ?: "Calendar", Modifier.width(158.dp), height = 54.dp) { picking = true }
+                    Spacer(Modifier.width(8.dp))
+                }
+                if (!moving) Btn("Export all", Modifier.width(130.dp), height = 54.dp) {
                     scope.launch {
                         val where = withContext(Dispatchers.IO) { runCatching { saveTrips(context) }.getOrNull() }
                         context.toast(if (where != null) "Trips saved to $where" else "Couldn't save the file")
@@ -512,21 +570,31 @@ fun TripsPanel(s: AppSettings) {
                 T("Park to review individual drives.", 18, C.dim)
                 return@Column
             }
-            val history by produceState<List<com.driveos.data.Trip>?>(null, sum) {
-                value = withContext(Dispatchers.IO) { TripsRepo.all() }
+            val history by produceState<List<com.driveos.data.Trip>?>(null, sum, day, s.mpg) {
+                value = null
+                value = withContext(Dispatchers.IO) { if (day == null) TripsRepo.all() else TripsRepo.onDay(day) }
             }
-            T(if (price > 0) "Fuel estimates at $%.3f/gal and %.1f mpg".format(price, s.mpg)
-                else "Set a gas price in Settings → Vehicle to estimate costs.", 15, C.dim)
-            TripLine(listOf("Departure", "Distance", "Drive time", "Avg speed", "Est. gas"), true)
             val rows = history
+            fun fuel(gal: Double) = "%.2f gal".format(gal)
+            if (day != null && rows != null) {
+                val gas = rows.sumOf { it.gallons }
+                T(listOf(if (rows.size == 1) "1 trip" else "${rows.size} trips",
+                    Fmt.dist(rows.sumOf { it.miles }, s), hm(rows.sumOf { it.elapsedSec }),
+                    fuel(gas), cost(gas)).joinToString("   ·   "), 19, LocalAccent.current)
+            }
+            T("Tap a trip to replay. Older fuel estimates use current MPG. " +
+                if (price > 0) "Costs at $%.3f/gal.".format(price) else "Set gas price in Vehicle.", 14, C.dim)
+            TripLine(listOf("Departure", "Distance", "Duration", "Avg speed", "Est. fuel", "Est. cost"), true)
             if (rows == null) T("Loading drives…", 16, C.dim)
-            else if (rows.isEmpty()) T("Your first drive will appear here.", 16, C.dim)
+            else if (rows.isEmpty()) T(if (day == null) "Your first drive will appear here." else "No trips started on this date.", 16, C.dim)
             else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(rows, key = { it.id }) { t ->
                     val stamp = DateFormat.format(if (s.clock24) "MMM d, yyyy  HH:mm" else "MMM d, yyyy  h:mm a", Date(t.start))
                     val avg = if (t.movingSec == 0L) "—" else
                         Fmt.speed((t.miles * 3600 / t.movingSec).toFloat(), s) + " " + Fmt.speedUnit(s)
-                    TripLine(listOf(stamp.toString(), Fmt.dist(t.miles, s), hm(t.movingSec), avg, cost(t.miles)))
+                    Box(Modifier.fillMaxWidth().tap("Review drive") { selected = t }) {
+                        TripLine(listOf(stamp.toString(), Fmt.dist(t.miles, s), hm(t.elapsedSec), avg, fuel(t.gallons), cost(t.gallons)))
+                    }
                 }
             }
         }
@@ -545,7 +613,7 @@ private fun TripLine(fields: List<String>, header: Boolean = false) {
     }
 }
 
-private fun hm(sec: Long): String = if (sec >= 3600) "${sec / 3600} h ${sec / 60 % 60} min" else if (sec < 60) "$sec sec" else "${sec / 60} min"
+internal fun hm(sec: Long): String = if (sec >= 3600) "${sec / 3600} h ${sec / 60 % 60} min" else if (sec < 60) "$sec sec" else "${sec / 60} min"
 
 /** Saves without opening a file app. Returns where it went. */
 private fun saveTrips(c: android.content.Context): String {
@@ -564,10 +632,10 @@ private fun saveTrips(c: android.content.Context): String {
 private fun tripsCsv(): String {
     val f = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
     return buildString {
-        append("start,end,miles,driving_minutes,top_mph\n")
+        append("start,end,miles,driving_minutes,top_mph,elapsed_seconds,estimated_gallons\n")
         TripsRepo.all().forEach { t ->
             append("${f.format(Date(t.start))},${f.format(Date(t.end))},")
-            append("%.2f,%.1f,%.0f\n".format(Locale.US, t.miles, t.movingSec / 60.0, t.maxMph))
+            append("%.2f,%.1f,%.0f,%d,%.4f\n".format(Locale.US, t.miles, t.movingSec / 60.0, t.maxMph, t.elapsedSec, t.gallons))
         }
     }
 }

@@ -14,12 +14,12 @@ import kotlin.math.roundToInt
 /** Weather from Open-Meteo (free, no key). Data credit: Open-Meteo.com, CC BY 4.0. */
 object WeatherRepo {
 
-    fun fetch(lat: Double, lon: Double): Weather {
+    fun fetch(context: android.content.Context, lat: Double, lon: Double): Weather {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m" +
-            "&hourly=temperature_2m,precipitation_probability" +
+            "&hourly=temperature_2m,precipitation_probability,weather_code" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-            "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=4"
+            "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=7"
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000; readTimeout = 15_000
             setRequestProperty("User-Agent", "DriveOS/0.1")
@@ -37,19 +37,20 @@ object WeatherRepo {
             val nowHour = cur.getString("time").take(13) + ":00"
             var start = 0
             for (i in 0 until hTimes.length()) if (hTimes.getString(i) == nowHour) { start = i; break }
-            val hours = (1..5).mapNotNull { k ->
+            val hours = (1..24).mapNotNull { k ->
                 val i = start + k
                 if (i >= hTimes.length()) null else HourWeather(
-                    label = hourLabel(hTimes.getString(i)),
+                    hour = hTimes.getString(i).substring(11, 13).toInt(),
+                    code = hourly.getJSONArray("weather_code").optInt(i, -1),
                     tempF = hTemps.optDouble(i, 0.0).roundToInt(),
                     rainPct = hRain.optInt(i, 0),
                 )
             }
 
             val dTimes = daily.getJSONArray("time")
-            val days = (1 until dTimes.length()).map { i ->
+            val days = (0 until dTimes.length()).map { i ->
                 DayWeather(
-                    label = LocalDate.parse(dTimes.getString(i)).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                    label = if (i == 0) "Today" else LocalDate.parse(dTimes.getString(i)).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
                     code = daily.getJSONArray("weather_code").optInt(i, 0),
                     highF = daily.getJSONArray("temperature_2m_max").optDouble(i, 0.0).roundToInt(),
                     lowF = daily.getJSONArray("temperature_2m_min").optDouble(i, 0.0).roundToInt(),
@@ -58,6 +59,7 @@ object WeatherRepo {
             }
 
             return Weather(
+                location = locality(context, lat, lon),
                 tempF = cur.getDouble("temperature_2m").roundToInt(),
                 feelsF = cur.getDouble("apparent_temperature").roundToInt(),
                 code = cur.getInt("weather_code"),
@@ -76,15 +78,13 @@ object WeatherRepo {
         }
     }
 
-    private fun hourLabel(iso: String): String {
-        val h = iso.substring(11, 13).toInt()
-        return when {
-            h == 0 -> "12 AM"
-            h < 12 -> "$h AM"
-            h == 12 -> "12 PM"
-            else -> "${h - 12} PM"
-        }
-    }
+    @Suppress("DEPRECATION")
+    private fun locality(context: android.content.Context, lat: Double, lon: Double): String =
+        runCatching {
+            val place = android.location.Geocoder(context).getFromLocation(lat, lon, 1)?.firstOrNull()
+            listOfNotNull(place?.locality ?: place?.subLocality ?: place?.subAdminArea, place?.adminArea)
+                .distinct().joinToString(", ").takeIf { it.isNotBlank() }
+        }.getOrNull() ?: "%.3f°, %.3f°".format(Locale.US, lat, lon)
 
     fun describe(code: Int): String = when (code) {
         0 -> "Clear"

@@ -19,7 +19,10 @@ data class Trip(
     val miles: Double,
     val maxMph: Double,
     val movingSec: Long,
-)
+    val gallons: Double,
+) {
+    val elapsedSec get() = ((end - start) / 1000).coerceAtLeast(0)
+}
 
 data class DayMiles(val label: String, val miles: Double)
 
@@ -28,12 +31,14 @@ data class TripSummary(
     val week: Double = 0.0,
     val month: Double = 0.0,
     val last7: List<DayMiles> = emptyList(),
+    val weekGallons: Double = 0.0,
+    val monthGallons: Double = 0.0,
     val weekDriveSec: Long = 0,
     val monthDriveSec: Long = 0,
     val totalMiles: Double = 0.0,
 )
 
-private class TripDb(context: Context) : SQLiteOpenHelper(context, "trips.db", null, 1) {
+private class TripDb(context: Context) : SQLiteOpenHelper(context, "trips.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE trips (" +
@@ -42,12 +47,14 @@ private class TripDb(context: Context) : SQLiteOpenHelper(context, "trips.db", n
                 "end_time INTEGER NOT NULL, " +
                 "miles REAL NOT NULL, " +
                 "max_mph REAL NOT NULL, " +
-                "moving_sec INTEGER NOT NULL)"
+                "moving_sec INTEGER NOT NULL, gallons REAL)"
         )
         db.execSQL("CREATE INDEX trips_start ON trips(start)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE trips ADD COLUMN gallons REAL")
+    }
 }
 
 /** Trip log on the unit, plus day/week/month totals for the Trips screen. */
@@ -79,25 +86,30 @@ object TripsRepo {
 
     fun flushTotal() = Prefs.setTotalMiles(total)
 
-    fun insert(start: Long): Long {
-        val v = ContentValues().apply {
-            put("start", start); put("end_time", start); put("miles", 0.0); put("max_mph", 0.0); put("moving_sec", 0L)
+    fun checkpoint(id: Long, start: Long, end: Long, miles: Double, maxMph: Double,
+                   movingSec: Long, gallons: Double): Long {
+        val values = ContentValues().apply {
+            put("start", start)
+            put("end_time", end)
+            put("miles", miles)
+            put("max_mph", maxMph)
+            put("moving_sec", movingSec)
+            put("gallons", gallons)
         }
-        return db.writableDatabase.insert("trips", null, v)
+        val database = db.writableDatabase
+        if (id < 0) return database.insert("trips", null, values)
+        database.update("trips", values, "id = ?", arrayOf(id.toString()))
+        return id
     }
 
-    fun update(id: Long, end: Long, miles: Double, maxMph: Double, movingSec: Long) {
-        val v = ContentValues().apply {
-            put("end_time", end); put("miles", miles); put("max_mph", maxMph); put("moving_sec", movingSec)
-        }
-        db.writableDatabase.update("trips", v, "id = ?", arrayOf(id.toString()))
-    }
+    fun all(): List<Trip> = query("SELECT * FROM trips WHERE miles > 0 ORDER BY start DESC", emptyArray())
 
-    fun delete(id: Long) {
-        db.writableDatabase.delete("trips", "id = ?", arrayOf(id.toString()))
+    fun onDay(day: java.time.LocalDate): List<Trip> {
+        val zone = java.time.ZoneId.systemDefault()
+        fun midnight(d: java.time.LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli().toString()
+        return query("SELECT * FROM trips WHERE miles > 0 AND start >= ? AND start < ? ORDER BY start DESC",
+            arrayOf(midnight(day), midnight(day.plusDays(1))))
     }
-
-    fun all(): List<Trip> = query("SELECT * FROM trips ORDER BY start DESC", emptyArray())
 
     fun refresh() {
         io.launch {
@@ -127,6 +139,8 @@ object TripsRepo {
                 week = milesBetween(weekStart, Long.MAX_VALUE),
                 month = milesBetween(monthStart, Long.MAX_VALUE),
                 last7 = days,
+                weekGallons = gallonsSince(weekStart),
+                monthGallons = gallonsSince(monthStart),
                 weekDriveSec = secondsBetween(weekStart, Long.MAX_VALUE),
                 monthDriveSec = secondsBetween(monthStart, Long.MAX_VALUE),
                 totalMiles = total,
@@ -138,6 +152,12 @@ object TripsRepo {
         db.readableDatabase.rawQuery(
             "SELECT IFNULL(SUM(miles), 0) FROM trips WHERE start >= ? AND start < ?",
             arrayOf(from.toString(), to.toString())
+        ).use { c -> if (c.moveToFirst()) c.getDouble(0) else 0.0 }
+
+    private fun gallonsSince(from: Long): Double =
+        db.readableDatabase.rawQuery(
+            "SELECT SUM(COALESCE(gallons, miles / CAST(? AS REAL))) FROM trips WHERE start >= ?",
+            arrayOf(Prefs.settings.value.mpg.coerceAtLeast(1f).toString(), from.toString())
         ).use { c -> if (c.moveToFirst()) c.getDouble(0) else 0.0 }
 
     private fun secondsBetween(from: Long, to: Long): Long =
@@ -157,6 +177,11 @@ object TripsRepo {
                     miles = c.getDouble(c.getColumnIndexOrThrow("miles")),
                     maxMph = c.getDouble(c.getColumnIndexOrThrow("max_mph")),
                     movingSec = c.getLong(c.getColumnIndexOrThrow("moving_sec")),
+                    gallons = c.getColumnIndexOrThrow("gallons").let { column ->
+                        if (c.isNull(column)) c.getDouble(c.getColumnIndexOrThrow("miles")) /
+                            Prefs.settings.value.mpg.coerceAtLeast(1f)
+                        else c.getDouble(column)
+                    },
                 )
             }
             out

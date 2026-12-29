@@ -9,5 +9,7 @@ class DriveApplication : Application() {
         super.onCreate()
         Prefs.init(this)
         TripsRepo.init(this)
+        com.driveos.data.DriveJournal.init(this)
+        com.driveos.service.OfflineAreas.init(this)
     }
 }

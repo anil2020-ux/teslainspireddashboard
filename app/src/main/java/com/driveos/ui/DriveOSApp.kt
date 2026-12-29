@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,6 +82,7 @@ import com.driveos.data.TripsRepo
 import com.driveos.data.VehicleMath
 import com.driveos.service.SystemInfo
 import com.driveos.service.WeatherRepo
+import com.driveos.service.MapAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -128,7 +130,10 @@ private fun Home(s: AppSettings) {
     var screen by rememberSaveable { mutableStateOf(Screen.MUSIC) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val movingNow = carMoving()
-    val wide = screen == Screen.TRIPS || (expanded && screen == Screen.MUSIC)
+    LaunchedEffect(movingNow) {
+        if (movingNow) com.driveos.service.DriveMoments.departure.value = null
+    }
+    val wide = (screen == Screen.WEATHER && !movingNow) || screen == Screen.TRIPS || (expanded && screen == Screen.MUSIC)
     LaunchedEffect(screen) { if (screen != Screen.MUSIC) expanded = false }
     var askLimit by remember { mutableStateOf(false) }
     var booting by rememberSaveable { mutableStateOf(true) }
@@ -140,6 +145,11 @@ private fun Home(s: AppSettings) {
 
     // A launcher never closes on Back
     val nav by NavRepo.nav.collectAsStateWithLifecycle()
+    val selectedPin by MapAddress.selected.collectAsStateWithLifecycle()
+    LaunchedEffect(selectedPin) { if (selectedPin != null) screen = Screen.MAP }
+    LaunchedEffect(screen,movingNow) {
+        if (movingNow || screen != Screen.MAP) MapAddress.selected.value = null
+    }
     val asking by Drivers.asking.collectAsStateWithLifecycle()
     val previewing by NavRepo.preview.collectAsStateWithLifecycle()
     LaunchedEffect(previewing?.dest) { if (previewing != null) screen = Screen.MAP }
@@ -194,6 +204,9 @@ private fun Home(s: AppSettings) {
                     if (!wide) RouteTools(n, s, Modifier.align(Alignment.BottomStart)
                         .padding(start = 426.dp, bottom = 100.dp).width(286.dp)) { screen = Screen.SEARCH }
                     MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
+                }
+                if (screen == Screen.MAP && !movingNow && choosing == null) selectedPin?.let {
+                    MapAddressCard(it,Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp).width(404.dp))
                 }
                 MapCredit(
                     s,
@@ -257,7 +270,7 @@ private fun Home(s: AppSettings) {
             enter = fadeIn(tween(220)) + scaleIn(spring(0.9f, 400f), initialScale = 0.96f),
             exit = fadeOut(tween(160)),
         ) {
-            if (movingNow) Box(Modifier.fillMaxSize().padding(100.dp).card().blockTouches(), contentAlignment = Alignment.Center) {
+            if (movingNow && !s.driveTesting) Box(Modifier.fillMaxSize().padding(100.dp).card().blockTouches(), contentAlignment = Alignment.Center) {
                 Btn("Park to change settings  ·  Back", height = 64.dp) { screen = Screen.MUSIC }
             } else SettingsScreen(s, Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 94.dp)) {
                 screen = Screen.MUSIC
@@ -278,10 +291,12 @@ private fun Home(s: AppSettings) {
 
         AnimatedVisibility(asking && call == null, enter = fadeIn(tween(200)), exit = fadeOut(tween(350))) { DriverPicker() }
 
+        if (!movingNow && call == null && !asking) MomentsOverlay()
+
         // Never cover the map with an update while the car is moving
         val updating by Updater.showing.collectAsStateWithLifecycle()
         val moving by remember { DriveState.fix.map { (it?.mph ?: 0f) > 5f }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
-        AnimatedVisibility(updating && !asking && !moving && call == null, enter = fadeIn(tween(220)), exit = fadeOut(tween(200))) { UpdateDialog() }
+        AnimatedVisibility(updating && !asking && (!moving || s.driveTesting) && call == null, enter = fadeIn(tween(220)), exit = fadeOut(tween(200))) { UpdateDialog() }
 
         AnimatedVisibility(
             booting,
@@ -377,7 +392,7 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onOpen: (Screen) -> Unit)
             Glyph(weatherIcon(w?.code ?: 0), 20.dp, Color(0xFFF5C04A))
             if (w == null) T("Weather loading", 15, C.dim) else {
                 T(Fmt.temp(w.tempF, s), 15, weight = FontWeight.Medium)
-                T("${WeatherRepo.describe(w.code)} · H ${Fmt.temp(w.highF, s)} L ${Fmt.temp(w.lowF, s)}", 15, C.dim)
+                T(w.location.substringBefore(","), 15, C.dim, modifier = Modifier.widthIn(max = 152.dp), maxLines = 1)
             }
         }
         Spacer(Modifier.weight(1f))

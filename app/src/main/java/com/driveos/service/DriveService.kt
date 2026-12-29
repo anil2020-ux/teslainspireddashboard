@@ -78,10 +78,19 @@ class DriveService : Service(), LocationListener {
         registerBluetoothWatch()
         registerWakeWatch()
         registerPowerWatch()
+        scope.launch { RouteWeather.monitor() }
+        scope.launch {
+            while (isActive) {
+                if (NavRepo.nav.value != null || NavRepo.preview.value != null) {
+                    GuidanceSignal.update(applicationContext, DriveState.fix.value)
+                }
+                delay(2_000)
+            }
+        }
         scope.launch {
             while (isActive) {
                 maybeRefreshWeather()
-                delay(60_000)
+                delay(if (DriveState.weather.value == null && DriveState.fix.value == null) 2_000 else 60_000)
             }
         }
     }
@@ -91,6 +100,7 @@ class DriveService : Service(), LocationListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        cancelSleep()
         TripTracker.finish(this)
         try { lm.removeUpdates(this) } catch (_: Exception) {}
         main.removeCallbacks(work)
@@ -173,7 +183,7 @@ class DriveService : Service(), LocationListener {
     private val incidentWarnings = IncidentWarnings()
 
     private fun useFix(fix: Fix) {
-        CarFeaturesRepo.onFix(this, fix)
+        if (fix.speedMps > 1f && sleepJob?.isActive == true) cancelSleep()
         TripTracker.onFix(this, fix)
         NavRepo.onFix(fix)
         Landmarks.update(scope)
@@ -209,11 +219,11 @@ class DriveService : Service(), LocationListener {
         val f = DriveState.fix.value ?: return
         val w = DriveState.weather.value
         val stale = w == null || System.currentTimeMillis() - w.updatedAt > 15 * 60_000 ||
-            Math.abs(w.lat - f.lat) + Math.abs(w.lon - f.lon) > 0.2
+            Math.abs(w.lat - f.lat) + Math.abs(w.lon - f.lon) > 0.035
         if (!stale || weatherBusy) return
         weatherBusy = true
         try {
-            DriveState.weather.value = withContext(Dispatchers.IO) { WeatherRepo.fetch(f.lat, f.lon) }
+            DriveState.weather.value = withContext(Dispatchers.IO) { WeatherRepo.fetch(applicationContext, f.lat, f.lon) }
         } catch (_: Exception) {
             // keep the last forecast, try again next minute
         } finally {
@@ -247,13 +257,36 @@ class DriveService : Service(), LocationListener {
         }
     }
 
+    private var sleepJob: kotlinx.coroutines.Job? = null
+
+    private fun cancelSleep() {
+        sleepJob?.cancel()
+        DriveMoments.goodbye.value = null
+    }
+
+    private fun scheduleSleep(farewell: Boolean) {
+        sleepJob = scope.launch {
+            if (farewell) delay(10_000)
+            DriveMoments.goodbye.value = null
+            // Retry for tablets that light up a second time after losing external power.
+            for (wait in longArrayOf(0, 1_500, 2_500)) {
+                delay(wait)
+                if (ParkSense.charging(applicationContext) || PhoneRepo.call.value != null ||
+                    !Prefs.settings.value.screenWithPower || (DriveState.fix.value?.speedMps ?: 0f) > 1f) return@launch
+                PowerScreen.sleep(applicationContext)
+            }
+        }
+    }
+
     private fun registerPowerWatch() {
         val r = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 val s = Prefs.settings.value
                 if (intent.action == Intent.ACTION_POWER_CONNECTED) {
+                    cancelSleep()
+                    TripTracker.connected()
+                    wakeGps()
                     if (s.screenWithPower) {
-                        wakeGps()
                         PowerScreen.wake(applicationContext)
                     }
                     if (s.musicWithPower) startMusic()
@@ -261,15 +294,15 @@ class DriveService : Service(), LocationListener {
                     main.removeCallbacks(music)
                     // A plug that shakes loose on the road must not black out the map or cut the song
                     val fix = DriveState.fix.value
-                    val moving = fix != null && System.currentTimeMillis() - fix.time < 5_000 && fix.mph > 8
+                    val moving = fix != null && System.currentTimeMillis() - fix.time < 5_000 && fix.speedMps > 1f
+                    val lastDriver = if (!moving) TripTracker.homeDriver(applicationContext) else null
+                    TripTracker.disconnected(applicationContext, moving)
                     if (moving || PhoneRepo.call.value != null) return
                     if (s.musicWithPower) MediaRepo.pause()
+                    cancelSleep()
+                    if (lastDriver != null) DriveMoments.farewell(lastDriver)
+                    if (lastDriver != null || s.screenWithPower) scheduleSleep(lastDriver != null)
                     if (!s.screenWithPower) return
-                    PowerScreen.sleep(applicationContext)
-                    // Some tablets light up again as the plug comes out, so once more if it's still out
-                    for (wait in longArrayOf(1_500, 4_000)) main.postDelayed({
-                        if (!ParkSense.charging(applicationContext)) PowerScreen.sleep(applicationContext)
-                    }, wait)
                     main.postDelayed(gpsRest, 60_000)
                 }
             }
