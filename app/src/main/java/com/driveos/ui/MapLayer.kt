@@ -356,6 +356,13 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         details?.let { src?.setGeoJson(it) }
     }
 
+    // Logos for known places, fetched once and reused when the style reloads
+    var logos by remember { mutableStateOf(emptyMap<String, Bitmap>()) }
+    LaunchedEffect(map, styled) {
+        if (logos.isEmpty()) logos = withContext(Dispatchers.IO) { BrandLogos.load(context.applicationContext, density.density) }
+        map?.style?.takeIf { it.isFullyLoaded }?.let { BrandLogos.show(it, logos) }
+    }
+
     val incidents by RoadIncidents.signs.collectAsStateWithLifecycle()
     LaunchedEffect(map, styled, incidents, s.incidentSigns) {
         val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("incidents") ?: return@LaunchedEffect

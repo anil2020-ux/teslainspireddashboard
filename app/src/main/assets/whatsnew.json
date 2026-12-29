@@ -1,5 +1,12 @@
 [
   {
+    "code": 30,
+    "name": "0.10.10",
+    "features": [
+      "Real logos on the map for well-known banks, stores, gas stations and restaurants"
+    ]
+  },
+  {
     "code": 29,
     "name": "0.10.9",
     "features": [
