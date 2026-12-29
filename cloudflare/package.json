@@ -1,0 +1,6 @@
+{
+  "name": "driveos-live-share",
+  "private": true,
+  "scripts": { "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4" }
+}
