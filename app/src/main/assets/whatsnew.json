@@ -1,5 +1,16 @@
 [
   {
+    "code": 38,
+    "name": "0.14.2",
+    "features": [
+      "Miles and gas are recorded even when the tablet is unplugged",
+      "Gas left and range stay on screen while navigating",
+      "The route shows red where traffic is bad",
+      "Music no longer starts again after you pause it",
+      "A calmer driving map with flat buildings"
+    ]
+  },
+  {
     "code": 37,
     "name": "0.14.1",
     "features": [
