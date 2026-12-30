@@ -15,6 +15,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.hardware.TriggerEvent
+import android.hardware.TriggerEventListener
 import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
@@ -60,7 +64,17 @@ class DriveService : Service(), LocationListener {
     private var powerReceiver: BroadcastReceiver? = null
     private var gpsResting = false
     // With the car off, GPS would only drain the tablet. A minute is enough to save the parking spot.
-    private val gpsRest = Runnable { gpsResting = true; try { lm.removeUpdates(this) } catch (_: Exception) {} }
+    private val gpsRest = Runnable { restGps() }
+    private var movingReadings = 0
+    private val motion = object : TriggerEventListener() {
+        // Something moved the car: look for a minute or two to see whether it is driving
+        override fun onTrigger(event: TriggerEvent?) {
+            main.post {
+                wakeGps()
+                main.postDelayed(gpsRest, 2 * 60_000)
+            }
+        }
+    }
     // GPS is read on its own thread, so a busy screen can't leave the speed running behind
     private val gpsThread = HandlerThread("gps").apply { start() }
     private val main = Handler(Looper.getMainLooper())
@@ -186,6 +200,7 @@ class DriveService : Service(), LocationListener {
 
     private fun useFix(fix: Fix) {
         if (fix.speedMps > DRIVING_MPS && sleepJob?.isActive == true) cancelSleep()
+        unpluggedDrive(fix)
         TripTracker.onFix(this, fix)
         NavRepo.onFix(fix)
         Landmarks.update(scope)
@@ -248,6 +263,34 @@ class DriveService : Service(), LocationListener {
         val f = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) }
         ContextCompat.registerReceiver(this, r, f, ContextCompat.RECEIVER_EXPORTED)
         wakeReceiver = r
+    }
+
+    /**
+     * The car is off. With a motion sensor the GPS can stop until something moves. Without one it
+     * only looks once a minute, so a drive with the tablet unplugged is still noticed.
+     */
+    @SuppressLint("MissingPermission")
+    private fun restGps() {
+        if (!ParkSense.charging(applicationContext)) TripTracker.disconnected(applicationContext)
+        gpsResting = true
+        movingReadings = 0
+        try { lm.removeUpdates(this) } catch (_: Exception) {}
+        if (!Prefs.settings.value.recordUnplugged) return
+        val sensors = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
+        if (sensor != null && sensors.requestTriggerSensor(motion, sensor)) return
+        try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 60_000L, 0f, this, gpsThread.looper) } catch (_: Exception) {}
+    }
+
+    /** Notices driving with the power off, and keeps the GPS on for as long as it goes on. */
+    private fun unpluggedDrive(fix: Fix) {
+        if (fix.speedMps <= DRIVING_MPS || fix.accuracy > 35f) { movingReadings = 0; return }
+        if (!Prefs.settings.value.recordUnplugged || ParkSense.charging(applicationContext)) return
+        // One reading is enough when looking only once a minute; otherwise two, against GPS jumps
+        if (gpsResting) wakeGps() else if (++movingReadings < 2) return
+        TripTracker.rolling()
+        main.removeCallbacks(gpsRest)
+        if (Prefs.settings.value.screenWithPower) main.postDelayed(gpsRest, 5 * 60_000)
     }
 
     private fun wakeGps() {

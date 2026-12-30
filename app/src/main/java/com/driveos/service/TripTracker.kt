@@ -50,6 +50,13 @@ object TripTracker {
         powered = false
     }
 
+    /** The car is clearly moving with the power off, so count it. Parking is then judged by ParkSense. */
+    fun rolling() {
+        if (powered != false) return
+        last = null
+        powered = null
+    }
+
     fun onFix(context: Context, f: Fix) {
         if (f.accuracy > 35f || powered == false) return
         val prev = last

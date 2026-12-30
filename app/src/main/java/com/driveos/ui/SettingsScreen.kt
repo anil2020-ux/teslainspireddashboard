@@ -414,6 +414,7 @@ private fun DisplayTab(s: AppSettings) {
     }
     SettingRow("Status icons in top bar", "Phone, GPS and internet. Clock and weather always show.") {
         Toggle(s.statusIcons, "Status icons") { on -> Prefs.update { it.copy(statusIcons = on) } }
+        Toggle(s.recordUnplugged, "Record drives while unplugged") { on -> Prefs.update { it.copy(recordUnplugged = on) } }
     }
     SettingRow("Accent color") {
         Swatches(

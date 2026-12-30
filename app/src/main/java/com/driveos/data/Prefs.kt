@@ -14,6 +14,7 @@ data class AppSettings(
     val voiceNav: Boolean = true,
     val useTolls: Boolean = false,
     val statusIcons: Boolean = true,
+    val recordUnplugged: Boolean = true,  // log miles and gas when the car moves with the tablet unplugged
     val clock24: Boolean = false,
     val metric: Boolean = false,
     val accent: Long = 0xFF3E8BFF,
@@ -158,6 +159,7 @@ object Prefs {
             voiceNav = me.getBoolean("voiceNav", d.voiceNav),
             useTolls = me.getBoolean("useTolls", d.useTolls),
             statusIcons = me.getBoolean("statusIcons", d.statusIcons),
+            recordUnplugged = me.getBoolean("recordUnplugged", d.recordUnplugged),
             clock24 = me.getBoolean("clock24", d.clock24),
             metric = me.getBoolean("metric", d.metric),
             accent = me.getLong("accent", d.accent),
@@ -231,6 +233,7 @@ object Prefs {
             .putBoolean("voiceNav", s.voiceNav)
             .putBoolean("useTolls", s.useTolls)
             .putBoolean("statusIcons", s.statusIcons)
+            .putBoolean("recordUnplugged", s.recordUnplugged)
             .putBoolean("clock24", s.clock24)
             .putBoolean("metric", s.metric)
             .putLong("accent", s.accent)
