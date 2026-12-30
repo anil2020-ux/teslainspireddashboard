@@ -328,7 +328,7 @@ private fun Home(s: AppSettings) {
 }
 
 /** How big the route cards are next to the rest of the screen, so the map keeps most of it. */
-private const val NAV_SCALE = 0.76f
+private const val NAV_SCALE = 0.82f
 
 /** Draws [content] smaller all over: text, icons and spacing together. */
 @Composable
@@ -565,7 +565,7 @@ private fun MapButtons(clean: Boolean, modifier: Modifier, onSearch: () -> Unit)
                     IconBtn(icon, label, glass = true) {
                         MapUi.peek.value++
                         MapUi.follow.value = true
-                        Prefs.update { it.copy(mapZoom = (it.mapZoom + step).coerceIn(-2f, 2f)) }
+                        Prefs.update { it.copy(mapZoom = (it.mapZoom + step).coerceIn(-4f, 2f)) }
                     }
                 }
                 IconBtn(

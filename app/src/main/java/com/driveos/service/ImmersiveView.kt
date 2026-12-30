@@ -16,7 +16,7 @@ internal object ImmersiveView {
         val turn = approach * approach * (3 - 2 * approach)
         val cruise = 19.65 - (speed - 15.0).coerceAtLeast(0.0) * 0.032
         return Frame(
-            zoom = (cruise - 0.66 * turn + zoomTrim.coerceIn(-1f, 1f)).coerceIn(16.0, 20.2),
+            zoom = (cruise - 0.6 - 0.66 * turn + zoomTrim.coerceIn(-4f, 1f)).coerceIn(13.0, 20.2),
             pitch = 60.0 - 9.0 * turn,
             verticalOffset = (0.216 - turn * 0.074 + carY * 0.0015).coerceIn(0.04, 0.264),
         )

@@ -571,7 +571,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         val frame = if (immersive && toTurn != null) ImmersiveView.frame(
             if (s.zoomWithSpeed) f.mph else 30f, toTurn, s.mapZoom, s.carY
         ) else null
-        val wanted = frame?.zoom ?: (view.zoom + if (navigating) s.mapZoom.coerceIn(-1f, 1f) else s.mapZoom.coerceIn(-2f, 2f))
+        val wanted = frame?.zoom ?: (view.zoom + if (navigating) s.mapZoom.coerceIn(-4f, 1f) - 0.5f else s.mapZoom.coerceIn(-4f, 2f))
         // Without a route, leave the zoom alone for small speed changes so the map doesn't keep breathing
         val zoom = if (!navigating && placed && kotlin.math.abs(wanted - m.cameraPosition.zoom) < 0.25) m.cameraPosition.zoom else wanted
         val headingUp = s.headingUp || navigating
