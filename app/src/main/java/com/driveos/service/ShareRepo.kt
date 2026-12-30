@@ -177,7 +177,13 @@ object ShareRepo {
         return address
     }
 
-    /** Runs with the drive service. Nothing leaves the tablet unless the car is powered and a link exists. */
+    /** When the car was last seen rolling, so sharing can carry on with the tablet unplugged. */
+    private var movedAt = 0L
+    // Long enough for a red light or a queue; after that a parked, unplugged tablet says nothing
+    private const val STILL_MS = 3 * 60_000L
+    private const val ROLLING_MPS = 3.6f
+
+    /** Runs with the drive service. Nothing leaves the tablet unless a link exists and the car is powered or moving. */
     suspend fun run() {
         while (true) {
             runCatching { withContext(Dispatchers.IO) { tick() } }
@@ -191,9 +197,10 @@ object ShareRepo {
             call("car_remove", JSONObject().put("p_id", link.id).put("p_token", link.token))
             change { all -> all.filter { it.id != link.id } }
         }
-        if (!ParkSense.charging(context)) return
-        // Off for more than ten minutes means this is a new drive
         val now = System.currentTimeMillis()
+        DriveState.fix.value?.let { if (now - it.time < 15_000 && it.speedMps > ROLLING_MPS && it.accuracy <= 35f) movedAt = it.time }
+        if (!ParkSense.charging(context) && now - movedAt > STILL_MS) return
+        // Quiet for more than ten minutes means this is a new drive
         val seen = store().getLong("powered", now)
         if (now - seen > DRIVE_GAP_MS) {
             drive.value += 1
