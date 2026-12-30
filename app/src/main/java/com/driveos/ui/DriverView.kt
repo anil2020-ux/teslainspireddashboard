@@ -596,7 +596,7 @@ private class Pen {
     /** The corner to turn at. */
     private fun pin(c: android.graphics.Canvas, x: Float, y: Float, words: String, accent: Int) {
         val gx = sx(x, y, 0f); val gy = sy(x, y, 0f)
-        val top = (gy - 96f * dp).coerceAtLeast(80f * dp)
+        val top = (gy - 132f * dp).coerceAtLeast(70f * dp)
         stroke.color = accent; stroke.strokeWidth = 3f * dp
         c.drawLine(gx, gy, gx, top, stroke)
         fill.color = -1; c.drawCircle(gx, gy, 7f * dp, fill)

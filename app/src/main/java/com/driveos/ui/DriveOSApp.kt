@@ -202,8 +202,10 @@ private fun Home(s: AppSettings) {
                     val above = if (n != null) Modifier.align(Alignment.BottomStart).padding(bottom = if (s.showOdo) 296.dp else 232.dp) else Modifier.align(Alignment.TopStart).padding(top = 64.dp)
                     if (offer != null && n != null) FasterCard(offer, above.padding(start = 16.dp).width(396.dp))
                     else GasSuggestion(s, above)
-                    if (!wide) RouteTools(n, s, Modifier.align(Alignment.BottomStart)
-                        .padding(start = 426.dp, bottom = 100.dp).width(286.dp)) { screen = Screen.SEARCH }
+                    // In the drive view the car is in the middle, so these cards move off to the right
+                    val spot = if (s.driverView && screen == Screen.MAP) Modifier.align(Alignment.BottomEnd).padding(end = rightEdge + 76.dp, bottom = 100.dp)
+                        else Modifier.align(Alignment.BottomStart).padding(start = 426.dp, bottom = 100.dp)
+                    if (!wide) RouteTools(n, s, spot.width(286.dp)) { screen = Screen.SEARCH }
                     MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
                 }
                 if (screen == Screen.MAP && !movingNow && choosing == null) selectedPin?.let {
