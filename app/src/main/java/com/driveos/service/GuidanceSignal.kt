@@ -24,16 +24,19 @@ object GuidanceSignal {
     internal fun usable(fix: Fix?, now: Long) =
         fix != null && fix.accuracy in 0f..35f && now - fix.time in 0L..8_000L
 
-    // After signal loss, require two distinct reliable readings before advancing instructions.
+    /** Rough, but still good enough to follow along the planned road. */
+    internal fun followable(fix: Fix, now: Long) = fix.accuracy in 0f..100f && now - fix.time in 0L..8_000L
+
+    /** Whether to move the directions on. [weak] stays up until two distinct reliable readings arrive. */
     fun accept(fix: Fix, now: Long): Boolean {
         if (!usable(fix, now)) {
             weak.value = true
             lastGood = 0L
-            return false
+            return followable(fix, now)
         }
         val recovering = weak.value && (lastGood == 0L || fix.time - lastGood !in 1..8_000L)
         lastGood = fix.time
         weak.value = recovering
-        return !recovering
+        return true
     }
 }

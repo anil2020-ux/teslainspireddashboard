@@ -271,6 +271,12 @@ class DriveService : Service(), LocationListener {
      */
     @SuppressLint("MissingPermission")
     private fun restGps() {
+        val screenOn = getSystemService(android.os.PowerManager::class.java).isInteractive
+        if (NavRepo.nav.value != null || screenOn && !Prefs.settings.value.screenWithPower) {
+            main.removeCallbacks(gpsRest)
+            main.postDelayed(gpsRest, 5 * 60_000)
+            return
+        }
         if (!ParkSense.charging(applicationContext)) TripTracker.disconnected(applicationContext)
         gpsResting = true
         movingReadings = 0

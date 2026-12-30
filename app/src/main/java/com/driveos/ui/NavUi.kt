@@ -102,11 +102,10 @@ private val turnCard = Color(0xF50A0A0A)   // same near-black as the other cards
 fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
     val online by GuidanceSignal.online.collectAsStateWithLifecycle()
     val weak by GuidanceSignal.weak.collectAsStateWithLifecycle()
-    if (!n.arrived && n.route != null && (weak || n.error != null)) {
+    if (!n.arrived && n.route != null && n.error != null) {
         Column(modifier.card().background(turnCard).blockTouches().padding(22.dp)) {
-            T(if (weak) "Weak GPS" else "Off route", 28, C.amber, FontWeight.SemiBold)
-            T(if (weak) "Guidance paused until position is reliable"
-                else if (online) "Reconnecting to your route" else "Checking saved roads · reconnect if unavailable", 19, C.text)
+            T("Off route", 28, C.amber, FontWeight.SemiBold)
+            T(if (online) "Reconnecting to your route" else "Checking saved roads · reconnect if unavailable", 19, C.text)
         }
         return
     }
@@ -118,6 +117,7 @@ fun NavGuide(n: NavState, s: AppSettings, modifier: Modifier) {
     val fill by animateColorAsState(if (soon) (if (mono) Color(0xF52E2E2E) else lerp(accent, Color.Black, 0.4f)) else turnCard, tween(350), label = "soon")
     Column(modifier.card().background(fill).blockTouches()) {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (weak && !n.arrived) T("Weak GPS · position may be off", 18, C.amber, FontWeight.SemiBold)
             if ((!online || n.route?.offline == true) && !n.arrived) T(if (n.route?.offline == true) "Offline route · Check road signs" else "Offline · Saved directions", 16, C.amber, FontWeight.Medium)
             if (step == null) {
                 T(n.error ?: "Finding the best route", 28, weight = FontWeight.SemiBold)

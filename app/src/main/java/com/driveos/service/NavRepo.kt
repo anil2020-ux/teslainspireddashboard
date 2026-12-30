@@ -460,6 +460,19 @@ object NavRepo {
         }
     }
 
+    private var saidWeak = false
+    private var saidWeakAt = 0L
+
+    /** Says so once when the signal turns poor, and not again for a couple of minutes. */
+    private fun warnWeakGps(now: Long) {
+        val weak = GuidanceSignal.weak.value
+        if (weak && !saidWeak && now - saidWeakAt > 120_000) {
+            say("Weak GPS. Directions may be off")
+            saidWeakAt = now
+        }
+        saidWeak = weak
+    }
+
     fun onFix(f: Fix) {
         val n = nav.value ?: return
         val now = System.currentTimeMillis()
@@ -469,7 +482,9 @@ object NavRepo {
         if (f.time <= evidenceTime) return
         if (f.time - evidenceTime > 3000) clearDeparture()
         evidenceTime = f.time
-        if (!GuidanceSignal.accept(f, now)) {
+        val follow = GuidanceSignal.accept(f, now)
+        warnWeakGps(now)
+        if (!follow) {
             drift.reset()
             clearDeparture()
             return
@@ -484,7 +499,8 @@ object NavRepo {
         val parallel = drift.update(f, off, bearing)
         val beside = off > 22 && off <= 50 && f.accuracy < 20 && f.hasBearing &&
             f.speedMps > 5 && SpeedLimitRepo.roadUnder(f)
-        if ((off > 50 || beside) && f.speedMps > 2) offCount++ else clearDeparture()
+        val rough = !GuidanceSignal.usable(f, now)
+        if (!rough && (off > 50 || beside) && f.speedMps > 2) offCount++ else clearDeparture()
         // Keep counting while uncertain so a real exit can be acted on as soon as it diverges.
         val confirmed = !parallel && offCount >= (if (off > 50) 2 else 3)
         if (confirmed) {
@@ -503,7 +519,7 @@ object NavRepo {
         val remain = (r.meters - at).coerceAtLeast(0.0)
         val i = r.steps.indexOfFirst { it.at > at + 6 }.let { if (it < 0) r.steps.lastIndex else it }
         val toNext = (r.steps[i].at - at).coerceAtLeast(0.0)
-        val arrived = remain < 30 && !parallel && offCount == 0
+        val arrived = remain < 30 && !parallel && offCount == 0 && !rough
         if (arrived && n.continuation != null) { continueDrive(); return }
         val jam = if (arrived) null else jamAhead(r, at)
         nav.value = n.copy(stepIndex = i, toNextM = toNext, remainM = remain, remainSec = if (arrived) 0.0 else eta.estimate(r.timing, at, f.time, f.speedMps, f.accuracy), arrived = arrived, error = null, jam = jam)
