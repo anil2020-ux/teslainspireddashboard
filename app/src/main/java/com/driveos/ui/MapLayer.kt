@@ -530,17 +530,19 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         }
     }
 
-    // Without a route, buildings are only a hint, so streets and their names show through
+    // Without a route: flat buildings, so streets and names are easy to read, and lights and stop signs only close in
     DisposableEffect(map, styled, navigating) {
         val style = map?.style?.takeIf { !navigating && it.isFullyLoaded }
         val buildings = style?.getLayerAs<FillExtrusionLayer>("buildings")
-        val opacity = buildings?.fillExtrusionOpacity
-        if (buildings != null) buildings.setProperties(PropertyFactory.fillExtrusionOpacity(0.4f))
+        val height = buildings?.fillExtrusionHeight?.expression
+        val opacity = buildings?.fillExtrusionOpacity?.expression
+        buildings?.setProperties(PropertyFactory.fillExtrusionHeight(0f), PropertyFactory.fillExtrusionOpacity(0.75f))
+        style?.getLayer("signs")?.minZoom = 16.5f
         onDispose {
             if (style?.isFullyLoaded == true && map?.style === style) {
-                val old = opacity?.expression?.let { PropertyFactory.fillExtrusionOpacity(it) }
-                    ?: opacity?.value?.let { PropertyFactory.fillExtrusionOpacity(it) }
-                if (old != null) buildings?.setProperties(old)
+                if (height != null) buildings?.setProperties(PropertyFactory.fillExtrusionHeight(height))
+                if (opacity != null) buildings?.setProperties(PropertyFactory.fillExtrusionOpacity(opacity))
+                style.getLayer("signs")?.minZoom = 15.8f
             }
         }
     }
