@@ -1,5 +1,14 @@
 [
   {
+    "code": 37,
+    "name": "0.14.1",
+    "features": [
+      "A cleaner map when you're not navigating: lane lines only show zoomed right in",
+      "Quicker rerouting when you leave the highway for the frontage road",
+      "Your car stays on the road you're really on"
+    ]
+  },
+  {
     "code": 36,
     "name": "0.14.0",
     "features": [
