@@ -114,7 +114,8 @@ fun CarVoiceSearch(onNavigation: (String) -> Unit, onMusic: (String) -> Unit, on
 @Composable
 fun GasSuggestion(s: AppSettings, modifier: Modifier = Modifier) {
     val fix by DriveState.fix.collectAsStateWithLifecycle()
-    val range = VehicleMath.rangeMiles(s, com.driveos.data.TripsRepo.totalMiles)
+    val total by com.driveos.data.TripsRepo.liveMiles.collectAsStateWithLifecycle()
+    val range = VehicleMath.rangeMiles(s, total)
     val low = s.showRange && s.lowFuelAlert && s.fillTotal >= 0f && range < 40
     var station by remember { mutableStateOf<Place?>(null) }
     val nav by NavRepo.nav.collectAsStateWithLifecycle()

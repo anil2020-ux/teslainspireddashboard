@@ -473,8 +473,8 @@ private fun DriveCard(s: AppSettings, modifier: Modifier, onSetLimit: () -> Unit
 /** Total miles on the car: the dash reading you typed in, plus what's been driven since. */
 @Composable
 private fun OdoLine(s: AppSettings) {
-    val summary by TripsRepo.summary.collectAsStateWithLifecycle()
-    val miles = VehicleMath.odometer(s, summary.totalMiles)
+    val total by TripsRepo.liveMiles.collectAsStateWithLifecycle()
+    val miles = VehicleMath.odometer(s, total)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Glyph(Ic.odo, 20.dp, C.dim)
         if (miles == null) T("Set odometer in Settings", 14, C.dim, FontWeight.Medium)
@@ -488,8 +488,7 @@ private fun OdoLine(s: AppSettings) {
 /** Gas at a glance. Changing it is in Settings > Vehicle. */
 @Composable
 internal fun GasLine(s: AppSettings) {
-    val summary by TripsRepo.summary.collectAsStateWithLifecycle()
-    val total = summary.totalMiles
+    val total by TripsRepo.liveMiles.collectAsStateWithLifecycle()
     val known = s.fillTotal >= 0f
     val range = VehicleMath.rangeMiles(s, total)
     val low = known && s.lowFuelAlert && range < 40

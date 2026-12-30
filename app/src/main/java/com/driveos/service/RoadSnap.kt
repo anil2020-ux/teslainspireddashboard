@@ -38,7 +38,7 @@ object RoadSnap {
             val px = ax + t * dx
             val py = ay + t * dy
             val d = sqrt(px * px + py * py)
-            if (d > reach) return
+            if (d > reach && (id != ROUTE || d > 75 || heading == null)) return
             var along = ((Math.toDegrees(atan2(dx, dy)) + 360) % 360).toFloat()
             if (heading != null) {
                 var diff = abs(along - heading) % 360
@@ -46,6 +46,7 @@ object RoadSnap {
                 if (!oneway && diff > 90) { diff = 180 - diff; along = (along + 180) % 360 }
                 if (diff > 40) return   // a cross street, or turning off it
             }
+            if (d > reach && !NavRepo.preferRoute(f, d, along)) return
             // Stay on the same road unless another is clearly closer
             val score = d - if (id == lastId) 8.0 else 0.0
             if (score < bestScore) {
@@ -59,6 +60,8 @@ object RoadSnap {
             for (i in 0 until lats.size - 1) segment(ROUTE, lats[i], lons[i], lats[i + 1], lons[i + 1], true)
         }
         val onRoute = best
+        if (onRoute != null && NavRepo.preferRoute(f, onRoute.d, onRoute.bearing))
+            return Spot(onRoute.lat, onRoute.lon, onRoute.bearing).also { lastId = ROUTE }
         best = null
         bestScore = Double.MAX_VALUE
         // Also look at the other roads: beside a freeway, the frontage road may be the closer one by far

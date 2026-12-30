@@ -12,6 +12,31 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
+/** Publish each accepted GPS increment without re-querying the trip history. */
+internal class LiveMileage(private val save: (Double) -> Unit) {
+    private val total = MutableStateFlow(0.0)
+    val readings: StateFlow<Double> = total
+    private var unsaved = 0.0
+
+    fun restore(miles: Double) {
+        total.value = miles
+        unsaved = 0.0
+    }
+
+    fun add(miles: Double) {
+        if (!miles.isFinite() || miles <= 0) return
+        total.value += miles
+        unsaved += miles
+        if (unsaved >= 0.05) flush()
+    }
+
+    fun flush() {
+        if (unsaved <= 0) return
+        save(total.value)
+        unsaved = 0.0
+    }
+}
+
 data class Trip(
     val id: Long,
     val start: Long,
@@ -64,30 +89,22 @@ object TripsRepo {
     private val _summary = MutableStateFlow(TripSummary())
     val summary: StateFlow<TripSummary> = _summary
 
-    @Volatile private var total = 0.0
-    private var unsaved = 0.0
+    private val mileage = LiveMileage(Prefs::setTotalMiles)
+    val liveMiles: StateFlow<Double> get() = mileage.readings
+    val totalMiles: Double get() = liveMiles.value
 
     fun init(context: Context) {
         db = TripDb(context.applicationContext)
-        total = Prefs.totalMiles()
+        mileage.restore(Prefs.totalMiles())
         refresh()
     }
 
-    val totalMiles: Double get() = total
-
-    fun addMiles(m: Double) {
-        total += m
-        unsaved += m
-        if (unsaved > 0.05) {
-            Prefs.setTotalMiles(total)
-            unsaved = 0.0
-        }
-    }
-
-    fun flushTotal() = Prefs.setTotalMiles(total)
+    fun addMiles(m: Double) = mileage.add(m)
+    fun flushTotal() = mileage.flush()
 
     fun checkpoint(id: Long, start: Long, end: Long, miles: Double, maxMph: Double,
                    movingSec: Long, gallons: Double): Long {
+        flushTotal()
         val values = ContentValues().apply {
             put("start", start)
             put("end_time", end)
@@ -143,7 +160,7 @@ object TripsRepo {
                 monthGallons = gallonsSince(monthStart),
                 weekDriveSec = secondsBetween(weekStart, Long.MAX_VALUE),
                 monthDriveSec = secondsBetween(monthStart, Long.MAX_VALUE),
-                totalMiles = total,
+                totalMiles = this@TripsRepo.totalMiles,
             )
         }
     }

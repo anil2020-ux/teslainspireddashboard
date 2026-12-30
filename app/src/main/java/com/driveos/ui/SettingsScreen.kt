@@ -466,7 +466,7 @@ private fun DisplayTab(s: AppSettings) {
 
 @Composable
 private fun VehicleTab(s: AppSettings) {
-    val sum by TripsRepo.summary.collectAsStateWithLifecycle()
+    val total by TripsRepo.liveMiles.collectAsStateWithLifecycle()
     val context = LocalContext.current
     fun number(v: String, min: Float, max: Float, use: (Float) -> Unit) {
         val n = v.replace(",", "").toFloatOrNull()
@@ -478,7 +478,7 @@ private fun VehicleTab(s: AppSettings) {
     Section("Fuel") {
     SettingRow(
         "Gas in the tank",
-        if (known) "%.1f gal left, about %s".format(VehicleMath.gallonsLeft(s, sum.totalMiles), Fmt.dist(VehicleMath.rangeMiles(s, sum.totalMiles), s, 0))
+        if (known) "%.1f gal left, about %s".format(VehicleMath.gallonsLeft(s, total), Fmt.dist(VehicleMath.rangeMiles(s, total), s, 0))
         else "Not set yet. Set it after your next fill-up",
     ) { Btn("Edit gas", Modifier.width(140.dp), LocalAccent.current, C.onAccent) { editingGas = true } }
     }
@@ -495,7 +495,7 @@ private fun VehicleTab(s: AppSettings) {
         }
         Field(
             "Odometer (type what your dash shows now, in miles)",
-            VehicleMath.odometer(s, sum.totalMiles)?.roundToInt()?.toString() ?: "", numeric = true,
+            VehicleMath.odometer(s, total)?.roundToInt()?.toString() ?: "", numeric = true,
         ) { v ->
             number(v, 1f, 999_999f) { n ->
                 Prefs.update { it.copy(odometerBase = n, odometerBaseTotal = TripsRepo.totalMiles.toFloat()) }
@@ -503,7 +503,7 @@ private fun VehicleTab(s: AppSettings) {
         }
     }
     }
-    GarageSettings(VehicleMath.odometer(s, sum.totalMiles))
+    GarageSettings(VehicleMath.odometer(s, total))
     Section("Trips and arrivals") {
     SettingRow("Departure briefing", "Show route conditions for ten seconds when parked") {
         Toggle(s.briefing, "Briefing") { on -> Prefs.update { it.copy(briefing = on) } }
@@ -528,7 +528,7 @@ private fun VehicleTab(s: AppSettings) {
     SettingRow("Low fuel warning", "Range card turns amber under 40 mi") {
         Toggle(s.lowFuelAlert, "Low fuel warning") { on -> Prefs.update { it.copy(lowFuelAlert = on) } }
     }
-    SettingRow("Miles logged by DriveOS") { T(Fmt.dist(sum.totalMiles, s), 16, weight = FontWeight.SemiBold) }
+    SettingRow("Miles logged by DriveOS") { T(Fmt.dist(total, s), 16, weight = FontWeight.SemiBold) }
     }
 }
 
