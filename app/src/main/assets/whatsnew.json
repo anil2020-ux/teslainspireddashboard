@@ -1,5 +1,16 @@
 [
   {
+    "code": 39,
+    "name": "0.14.3",
+    "features": [
+      "Smaller turn and arrival cards, so you see more map",
+      "Zoom out much farther on a route",
+      "Live location sharing keeps going while you drive with the tablet unplugged",
+      "Fewer wrong jumps to the frontage road on the highway",
+      "Miles and gas update live, even offline"
+    ]
+  },
+  {
     "code": 38,
     "name": "0.14.2",
     "features": [
