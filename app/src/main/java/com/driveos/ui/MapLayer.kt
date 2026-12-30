@@ -530,6 +530,21 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         }
     }
 
+    // Without a route, buildings are only a hint, so streets and their names show through
+    DisposableEffect(map, styled, navigating) {
+        val style = map?.style?.takeIf { !navigating && it.isFullyLoaded }
+        val buildings = style?.getLayerAs<FillExtrusionLayer>("buildings")
+        val opacity = buildings?.fillExtrusionOpacity
+        if (buildings != null) buildings.setProperties(PropertyFactory.fillExtrusionOpacity(0.4f))
+        onDispose {
+            if (style?.isFullyLoaded == true && map?.style === style) {
+                val old = opacity?.expression?.let { PropertyFactory.fillExtrusionOpacity(it) }
+                    ?: opacity?.value?.let { PropertyFactory.fillExtrusionOpacity(it) }
+                if (old != null) buildings?.setProperties(old)
+            }
+        }
+    }
+
     // Move with the car
     LaunchedEffect(map, fix, route, follow, navigating, s.headingUp, s.zoomWithSpeed, s.mapZoom, s.carX, s.carY, choosing != null, immersive) {
         val m = map ?: return@LaunchedEffect
@@ -554,7 +569,9 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         val frame = if (immersive && toTurn != null) ImmersiveView.frame(
             if (s.zoomWithSpeed) f.mph else 30f, toTurn, s.mapZoom, s.carY
         ) else null
-        val zoom = frame?.zoom ?: (view.zoom + if (navigating) s.mapZoom.coerceIn(-1f, 1f) else s.mapZoom.coerceIn(-2f, 2f))
+        val wanted = frame?.zoom ?: (view.zoom + if (navigating) s.mapZoom.coerceIn(-1f, 1f) else s.mapZoom.coerceIn(-2f, 2f))
+        // Without a route, leave the zoom alone for small speed changes so the map doesn't keep breathing
+        val zoom = if (!navigating && placed && kotlin.math.abs(wanted - m.cameraPosition.zoom) < 0.25) m.cameraPosition.zoom else wanted
         val headingUp = s.headingUp || navigating
         // The car sits in the middle of the screen, moved by however much Settings says
         val dx = s.carX / 100.0 * mapView.width * 0.3
@@ -568,7 +585,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
             .target(LatLng(at.lat, at.lon))
             .zoom(zoom)
             .bearing(bearing)
-            .tilt(frame?.pitch ?: if (navigating) 55.0 - view.turning * 12 else if (headingUp) 45.0 else 0.0)
+            .tilt(frame?.pitch ?: if (navigating) 55.0 - view.turning * 12 else if (headingUp) 35.0 else 0.0)
             .padding(pad)
             .build()
         val update = CameraUpdateFactory.newCameraPosition(pos)

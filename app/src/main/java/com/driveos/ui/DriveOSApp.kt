@@ -405,8 +405,8 @@ private fun TopBar(s: AppSettings, modifier: Modifier, onOpen: (Screen) -> Unit)
             val (online, phone) = status
             StatusItem(Ic.bluetooth, phone ?: "No phone", phone != null) { onOpen(Screen.CONNECT) }
             StatusItem(Ic.pin, if (gpsOn) "GPS $sats sats" else "GPS off", gpsOn && sats > 0) { onOpen(Screen.MAP) }
-            StatusItem(Ic.wifi, if (online) "Online" else "Offline", online) { onOpen(Screen.CONNECT) }
         }
+        StatusItem(Ic.wifi, if (status.first) "Online" else "Offline", status.first) { onOpen(Screen.CONNECT) }
         BatteryStatus()
     }
 }
@@ -488,6 +488,7 @@ internal fun GasLine(s: AppSettings) {
         if (s.showRange && !known) T("Gas not set", 14, C.dim, FontWeight.Medium, Modifier.weight(1f))
         else if (s.showRange) {
             T(if (known) Fmt.dist(range, s, 0) else "--", 18, if (low) C.amber else C.text, FontWeight.SemiBold)
+            if (known) T("%.1f gal".format(VehicleMath.gallonsLeft(s, total)), 14, C.dim, FontWeight.Medium)
             Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(Color(0x24FFFFFF))) {
                 if (known) Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).background(if (low) C.amber else LocalAccent.current))
             }

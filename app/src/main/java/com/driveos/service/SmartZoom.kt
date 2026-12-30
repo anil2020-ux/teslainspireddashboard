@@ -13,7 +13,8 @@ object SmartZoom {
         val weight = ((mph - 10f) / 20f).coerceIn(0f, 1f)
         val pace = mph + (((limitMph ?: 0) - mph).coerceAtLeast(0f)) * weight
         val cruise = between(pace.toDouble(), 20.0 to 17.6, 35.0 to 17.0, 45.0 to 16.3, 55.0 to 15.6, 65.0 to 15.0, 80.0 to 14.4)
-        if (toTurnM == null) return View(cruise, 0.0)
+        // No route: stand further back, so the streets around you are easy to read
+        if (toTurnM == null) return View(between(pace.toDouble(), 20.0 to 16.6, 35.0 to 16.3, 45.0 to 15.8, 55.0 to 15.3, 65.0 to 14.8, 80.0 to 14.3), 0.0)
         // Both distances grow with speed: at 80 mph it starts about 1.5 miles out, at 30 mph about 900 m
         val mps = pace / 2.23694
         val near = maxOf(220.0, mps * 16)
