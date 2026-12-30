@@ -26,6 +26,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.driveos.service.NavRepo
+import com.driveos.service.red
 import com.driveos.service.RoadIncidents
 import com.driveos.service.Route
 import com.driveos.service.CarFeaturesRepo
@@ -483,7 +484,7 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         val r = route
         src.setGeoJson(FeatureCollection.fromFeatures(r?.jams.orEmpty().filter { it.to > driven + 5 }.map { jam ->
             val pts = stretch(r!!, maxOf(jam.from, driven), jam.to)
-            Feature.fromGeometry(LineString.fromLngLats(pts)).apply { addStringProperty("heavy", if (jam.heavy) "yes" else "no") }
+            Feature.fromGeometry(LineString.fromLngLats(pts)).apply { addStringProperty("heavy", if (r.red(jam)) "yes" else "no") }
         }))
     }
 

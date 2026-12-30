@@ -215,6 +215,10 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
         }
         IconBtn(Ic.close, "End route", size = 60.dp, iconSize = 30.dp, background = Color(0xFFB3322F), corner = 32.dp) { NavRepo.stop() }
       }
+      if (s.showRange || s.showMpg) {
+          Box(Modifier.fillMaxWidth().padding(end = 10.dp).height(1.dp).background(Color(0x29FFFFFF)))
+          Box(Modifier.padding(end = 10.dp)) { GasLine(s) }
+      }
       if (s.showOdo) TripOdometer(s)
     }
 }

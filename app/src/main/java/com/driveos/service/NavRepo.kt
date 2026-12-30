@@ -35,6 +35,10 @@ data class NavStep(val text: String, val turn: Turn, val at: Double, val lanes: 
 /** A slow stretch of a route, in meters from its start. [heavy] is shown red, otherwise yellow. */
 data class Jam(val from: Double, val to: Double, val heavy: Boolean, val delaySec: Int = 0, val incident: String? = null)
 
+/** Red for a bad stretch. When the whole drive is red, the stretches causing it are red too, not yellow. */
+fun Route.red(jam: Jam): Boolean = jam.heavy || jam.delaySec >= 180 ||
+    (delaySec >= 600 || delaySec >= seconds * 0.3) && jam.delaySec >= delaySec * 0.25
+
 /** [lats]/[lons] is the line on the map, [along] the meters from the start at each point. */
 /** [tolls] are the stretches that cost money, in meters from the start. */
 class Route(val lats: DoubleArray, val lons: DoubleArray, val along: DoubleArray, val steps: List<NavStep>, val seconds: Double, val live: Boolean = false, val delaySec: Int = 0, val tolls: List<ClosedFloatingPointRange<Double>> = emptyList(), val jams: List<Jam> = emptyList(),

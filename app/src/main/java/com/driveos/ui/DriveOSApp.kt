@@ -199,7 +199,7 @@ private fun Home(s: AppSettings) {
                 if (choosing == null) {
                     val offer = quicker
                     // Above the arrival card while navigating, top left otherwise
-                    val above = if (n != null) Modifier.align(Alignment.BottomStart).padding(bottom = if (s.showOdo) 296.dp else 232.dp) else Modifier.align(Alignment.TopStart).padding(top = 64.dp)
+                    val above = if (n != null) Modifier.align(Alignment.BottomStart).padding(bottom = (if (s.showOdo) 296.dp else 232.dp) + (if (s.showRange || s.showMpg) 40.dp else 0.dp)) else Modifier.align(Alignment.TopStart).padding(top = 64.dp)
                     if (offer != null && n != null) FasterCard(offer, above.padding(start = 16.dp).width(396.dp))
                     else GasSuggestion(s, above)
                     // In the drive view the car is in the middle, so these cards move off to the right
@@ -475,7 +475,7 @@ private fun OdoLine(s: AppSettings) {
 
 /** Gas at a glance. Changing it is in Settings > Vehicle. */
 @Composable
-private fun GasLine(s: AppSettings) {
+internal fun GasLine(s: AppSettings) {
     val summary by TripsRepo.summary.collectAsStateWithLifecycle()
     val total = summary.totalMiles
     val known = s.fillTotal >= 0f

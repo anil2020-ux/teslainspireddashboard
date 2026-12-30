@@ -27,6 +27,7 @@ import com.driveos.data.RoadSign
 import com.driveos.service.NavRepo
 import com.driveos.service.NavState
 import com.driveos.service.RoadSnap
+import com.driveos.service.red
 import com.driveos.service.Route
 import com.driveos.service.Turn
 import kotlinx.coroutines.Dispatchers
@@ -439,7 +440,12 @@ private class Pen {
             }
             if (!near((ax + bx) / 2, (ay + by) / 2, hypot(bx - ax, by - ay) / 2)) continue
             if (pass == 0) strip(c, ax, ay, bx, by, 2.4f, 0.8f, fade(accent, 0x45))
-            else strip(c, ax, ay, bx, by, 1.2f, 0.4f, mix(accent, -1, 0.08f))
+            else {
+                val mid = (route.along[i - 1] + route.along[i]) / 2
+                val jam = route.jams.firstOrNull { mid >= it.from && mid <= it.to }
+                val color = if (jam == null) mix(accent, -1, 0.08f) else if (route.red(jam)) 0xFFFF3B30.toInt() else 0xFFFFC400.toInt()
+                strip(c, ax, ay, bx, by, 1.2f, 0.4f, color)
+            }
         }
 
         // Buildings, farthest first. Any between the camera and the car are seen through.

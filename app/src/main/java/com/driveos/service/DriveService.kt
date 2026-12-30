@@ -325,11 +325,13 @@ class DriveService : Service(), LocationListener {
     }
 
     private var musicTries = 0
+    private var musicAskedAt = 0L
     private val music: Runnable = object : Runnable {
         override fun run() {
             if (PhoneRepo.call.value != null || !ParkSense.charging(applicationContext)) return
             MediaRepo.start(applicationContext)
-            if (MediaRepo.nowPlaying.value?.playing == true) return
+            // Once it has played, or been paused by hand, it is the driver's to control
+            if (MediaRepo.nowPlaying.value?.playing == true || MediaRepo.playedAt > musicAskedAt || MediaRepo.pausedByHandAt > musicAskedAt) return
             MediaRepo.play()
             // The music app can take a while to wake up
             if (++musicTries < 4) main.postDelayed(this, 4_000)
@@ -340,6 +342,7 @@ class DriveService : Service(), LocationListener {
         if (Prefs.settings.value.musicSource != "Phone" && BitChordBridge.isInstalled(applicationContext))
             BitChordLibrary.connect(applicationContext)
         musicTries = 0
+        musicAskedAt = SystemClock.elapsedRealtime()
         main.removeCallbacks(music)
         main.postDelayed(music, 2_500)
     }

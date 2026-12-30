@@ -43,6 +43,11 @@ data class QueueTrack(val id: Long, val title: String, val subtitle: String?, va
 object MediaRepo {
     val nowPlaying = MutableStateFlow<NowPlaying?>(null)
     val hasAccess = MutableStateFlow(false)
+    /** When music was last heard playing, and when the driver last paused it here (time since boot). */
+    @Volatile var playedAt = 0L
+        private set
+    @Volatile var pausedByHandAt = 0L
+        private set
 
     private var controller: MediaController? = null
     private var controllerContext: Context? = null
@@ -118,6 +123,7 @@ object MediaRepo {
         if (c == null) { nowPlaying.value = null; return }
         val m = c.metadata
         val st = c.playbackState
+        if (st?.state == PlaybackState.STATE_PLAYING) playedAt = android.os.SystemClock.elapsedRealtime()
         val source = try {
             val ctx = controllerContext
             if (ctx == null) null else ctx.packageManager.getApplicationLabel(
@@ -161,7 +167,10 @@ object MediaRepo {
     fun playPause() {
         val c = controller
         if (c == null) { if (Prefs.settings.value.musicSource != "Phone") BitChordLibrary.resume(); return }
-        if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play()
+        if (c.playbackState?.state == PlaybackState.STATE_PLAYING) {
+            pausedByHandAt = android.os.SystemClock.elapsedRealtime()
+            c.transportControls.pause()
+        } else c.transportControls.play()
     }
 
     /** Unlike the play button, these never flip the other way. */
