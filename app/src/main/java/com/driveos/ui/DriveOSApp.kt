@@ -188,8 +188,8 @@ private fun Home(s: AppSettings) {
                             SpeedCluster(s, Modifier.align(Alignment.TopEnd).padding(end = rightEdge, top = 64.dp)) { askLimit = true }
                         } else if (mode == 1 && route != null) {
                             // Following a route: next turn top left, arrival bottom left, speed top right
-                            NavGuide(route, s, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 64.dp).width(396.dp))
-                            ArrivalCard(route, s, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp).width(396.dp))
+                            Compact(Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 64.dp)) { NavGuide(route, s, Modifier.width(396.dp)) }
+                            Compact(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp)) { ArrivalCard(route, s, Modifier.width(396.dp)) }
                             SpeedCluster(s, Modifier.align(Alignment.TopEnd).padding(end = rightEdge, top = 64.dp)) { askLimit = true }
                         } else if (mode == 0) {
                             DriveCard(s, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp).width(304.dp)) { askLimit = true }
@@ -199,12 +199,12 @@ private fun Home(s: AppSettings) {
                 if (choosing == null) {
                     val offer = quicker
                     // Above the arrival card while navigating, top left otherwise
-                    val above = if (n != null) Modifier.align(Alignment.BottomStart).padding(bottom = (if (s.showOdo) 296.dp else 232.dp) + (if (s.showRange || s.showMpg) 40.dp else 0.dp)) else Modifier.align(Alignment.TopStart).padding(top = 64.dp)
-                    if (offer != null && n != null) FasterCard(offer, above.padding(start = 16.dp).width(396.dp))
+                    val above = if (n != null) Modifier.align(Alignment.BottomStart).padding(bottom = 96.dp + ((if (s.showOdo) 200.dp else 136.dp) + (if (s.showRange || s.showMpg) 40.dp else 0.dp)) * NAV_SCALE) else Modifier.align(Alignment.TopStart).padding(top = 64.dp)
+                    if (offer != null && n != null) Compact(above.padding(start = 16.dp)) { FasterCard(offer, Modifier.width(396.dp)) }
                     else GasSuggestion(s, above)
                     // In the drive view the car is in the middle, so these cards move off to the right
                     val spot = if (s.driverView && screen == Screen.MAP) Modifier.align(Alignment.BottomEnd).padding(end = rightEdge + 76.dp, bottom = 100.dp)
-                        else Modifier.align(Alignment.BottomStart).padding(start = 426.dp, bottom = 100.dp)
+                        else Modifier.align(Alignment.BottomStart).padding(start = if (n != null) 340.dp else 426.dp, bottom = 100.dp)
                     if (!wide) RouteTools(n, s, spot.width(286.dp)) { screen = Screen.SEARCH }
                     MapButtons(clean, Modifier.align(Alignment.BottomEnd).padding(end = rightEdge, bottom = 118.dp)) { screen = Screen.SEARCH }
                 }
@@ -324,6 +324,18 @@ private fun Home(s: AppSettings) {
                 }
             }
         }
+    }
+}
+
+/** How big the route cards are next to the rest of the screen, so the map keeps most of it. */
+private const val NAV_SCALE = 0.76f
+
+/** Draws [content] smaller all over: text, icons and spacing together. */
+@Composable
+private fun Compact(modifier: Modifier, content: @Composable () -> Unit) {
+    Box(modifier) {
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density * NAV_SCALE, d.fontScale)) { content() }
     }
 }
 
