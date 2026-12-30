@@ -58,6 +58,11 @@ pkill -f "emu geo fix" || true
 CRUISE=$!
 for i in 1 2 3; do sleep 9; shot "drive-$i"; done
 kill $CRUISE 2>/dev/null || true
+# Stop again, as typing is only offered when parked
+pkill -f "emu geo fix" || true
+( for i in $(seq 0 90); do adb emu geo fix -97.7431 $LAT 150 9 0 >/dev/null; sleep 1; done ) &
+PARK=$!
+sleep 6
 dt 58 40; shot search
 tapText "More"; shot search-more; tapText "Back to recent"
 tapText "Address, store or city"; adb shell input text "7201%sFM%s725%sMcQueeney%sTX%s78123"; sleep 8; shot address
@@ -69,6 +74,8 @@ kill $PARK 2>/dev/null || true
 ( for i in $(seq 0 120); do adb emu geo fix -97.7431 "$(awk "BEGIN{print 30.2792+$i*0.00016}")" 150 9 35 >/dev/null; sleep 1; done ) &
 sleep 8; shot route
 for i in 1 2 3 4; do sleep 9; shot "guide-$i"; done
+dt 730 40; sleep 2; tapText "Map"; tapText "Day"; tapText "Done"; sleep 6; shot guide-day-1; sleep 7; shot guide-day-2
+dt 730 40; sleep 2; tapText "Map"; tapText "Auto"; tapText "Done"; sleep 2
 dt 394 40; shot route-music
 dt 58 40; shot nearby-recent
 tapText "More"; tapText "Coffee"; sleep 6; shot nearby-coffee

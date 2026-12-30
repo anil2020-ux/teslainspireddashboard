@@ -76,8 +76,8 @@ private val dayColors = Palette(
     0xFFD9D6D0.toInt(), 0xFF8BA3BC.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFC94A.toInt(),
 )
 private val nightColors = Palette(
-    0xFF02040A.toInt(), 0xFF182338.toInt(), 0xFF07090D.toInt(), 0xFF1B1F27.toInt(), 0xFF4A5262.toInt(),
-    0xFF2A3140.toInt(), 0xFFE8C77A.toInt(), 0xFFB9C0CC.toInt(), 0xFFB8902F.toInt(),
+    0xFF050A18.toInt(), 0xFF2B3D63.toInt(), 0xFF121925.toInt(), 0xFF2C3444.toInt(), 0xFF7C89A3.toInt(),
+    0xFF46536B.toInt(), 0xFFF2D58F.toInt(), 0xFFE3E9F4.toInt(), 0xFFE0AE3A.toInt(),
 )
 
 /** [heading] is the way the car points. [onReady] says whether there is enough to draw, so the map can stay otherwise. */
@@ -328,6 +328,11 @@ private class Pen {
         if (seen(ax, ay, z) && seen(bx, by, z)) c.drawLine(sx(ax, ay, z), sy(ax, ay, z), sx(bx, by, z), sy(bx, by, z), stroke)
     }
 
+    /** An upright line on a wall. */
+    private fun edge(c: android.graphics.Canvas, x: Float, y: Float, low: Float, top: Float) {
+        if (seen(x, y, low) && seen(x, y, top)) c.drawLine(sx(x, y, low), sy(x, y, low), sx(x, y, top), sy(x, y, top), stroke)
+    }
+
     /** A flat strip on the ground from a to b. */
     private fun strip(c: android.graphics.Canvas, ax: Float, ay: Float, bx: Float, by: Float, half: Float, over: Float, color: Int) {
         val len = hypot(bx - ax, by - ay)
@@ -449,7 +454,7 @@ private class Pen {
         // Lights and stop signs ahead: one per junction, drawn over the buildings so none is hidden
         val ahead = ArrayList<Pair<Float, RoadSign>>()
         for (sign in signs) {
-            if (sign.kind != "traffic_signals" && sign.kind != "stop") continue
+            if (sign.kind != "light" && sign.kind != "stop") continue
             val x = s.x(sign.lon); val y = s.y(sign.lat)
             val f = forward(x, y) - back
             if (f < 6f || f > 320f || abs(right(x, y)) > 28f) continue
@@ -494,7 +499,7 @@ private class Pen {
         val points = b.xy.size / 2
         // Tall towers are pressed down so they don't hide the road
         val tall = if (b.height <= 10f) b.height else (10f + (b.height - 10f) * 0.3f).coerceAtMost(40f)
-        val alpha = if (seeThrough) 0x40 else 0xFF
+        val alpha = if (seeThrough) 0x30 else 0xFF
         val fog = ((forward(b.cx, b.cy) - 130f) / (FAR - 130f)).coerceIn(0f, 0.85f)
         val tone = floatArrayOf(1f, 0.9f, 0.82f, 0.95f)[(abs((b.cx * 7 + b.cy * 13).toInt())) % 4]
         // The far walls of a building go down before its near ones
@@ -518,6 +523,17 @@ private class Pen {
                 begin(); add(ax, ay, z); add(bx, by, z); add(bx, by, z + 1.2f); add(ax, ay, z + 1.2f)
                 fillShape(c, glass)
                 z += 3.2f; floors++
+            }
+            var d = 3.5f
+            stroke.color = wall
+            while (d < len && floors > 0) {
+                val x = ax + (bx - ax) * d / len; val y = ay + (by - ay) * d / len
+                val deep = depth(forward(x, y), 0f)
+                if (deep > NEAR && deep < 170f) {
+                    stroke.strokeWidth = (focal * 0.6f / deep).coerceAtMost(30f)
+                    edge(c, x, y, 2.4f, z - 2f)
+                }
+                d += 3.5f
             }
         }
         // The roof, with a bright rim
@@ -602,11 +618,11 @@ private class Pen {
         }
         val body = fade(paint, 0xFF)
         // Glow and shadow on the road
-        val rings = listOf(2.5f to fade(accent, 0x28), 1.8f to fade(accent, 0x30), 1.25f to 0x80000000.toInt())
+        val rings = listOf(2.4f to fade(accent, 0x12), 2.1f to fade(accent, 0x14), 1.8f to fade(accent, 0x18), 1.5f to fade(accent, 0x1C), 1.2f to 0x90000000.toInt())
         for ((size, color) in rings) {
             begin()
-            for (i in 0 until 20) {
-                val a = i * Math.PI / 10
+            for (i in 0 until 40) {
+                val a = i * Math.PI / 20
                 put((cos(a) * size).toFloat(), (sin(a) * size * 1.9).toFloat(), 0f)
             }
             fillShape(c, color)
@@ -626,6 +642,12 @@ private class Pen {
         quad(glass, -0.9f, 1.0f, 1.02f, 0.9f, 1.0f, 1.02f, 0.7f, 0.25f, 1.68f, -0.7f, 0.25f, 1.68f)
         quad(mix(glass, -1, 0.14f), -0.9f, -1.5f, 1.05f, 0.9f, -1.5f, 1.05f, 0.72f, -0.95f, 1.7f, -0.72f, -0.95f, 1.7f)
         quad(mix(body, -1, 0.18f), -0.72f, -0.95f, 1.7f, 0.72f, -0.95f, 1.7f, 0.7f, 0.25f, 1.68f, -0.7f, 0.25f, 1.68f)
+        // Bumper, number plate, mirrors and a shine along the roof
+        quad(0xFF15181E.toInt(), -0.98f, -2.29f, 0.35f, 0.98f, -2.29f, 0.35f, 0.98f, -2.28f, 0.62f, -0.98f, -2.28f, 0.62f)
+        quad(0xFFE9EDF3.toInt(), -0.28f, -2.3f, 0.66f, 0.28f, -2.3f, 0.66f, 0.28f, -2.29f, 0.88f, -0.28f, -2.29f, 0.88f)
+        for (a in floatArrayOf(-1f, 1f))
+            quad(shade(body, 0.75f), a * 0.95f, 0.75f, 1.02f, a * 1.3f, 0.75f, 1.02f, a * 1.3f, 0.7f, 1.3f, a * 0.95f, 0.7f, 1.3f)
+        quad(mix(body, -1, 0.45f), -0.5f, -0.9f, 1.71f, -0.36f, -0.9f, 1.71f, -0.34f, 0.2f, 1.69f, -0.48f, 0.2f, 1.69f)
         // Tail lights
         for (a in floatArrayOf(-0.68f, 0.68f))
             quad(0xFFFF3B30.toInt(), a - 0.24f, -2.27f, 0.72f, a + 0.24f, -2.27f, 0.72f, a + 0.24f, -2.25f, 0.92f, a - 0.24f, -2.25f, 0.92f)
