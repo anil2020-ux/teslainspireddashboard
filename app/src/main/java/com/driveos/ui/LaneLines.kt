@@ -45,6 +45,11 @@ internal fun addLaneLayers(style: Style, above: String?, night: Boolean) {
     }
 }
 
+/** Lanes show from the usual driving zoom on a route, and only right up close otherwise, where they'd clutter. */
+internal fun showLanes(style: Style, navigating: Boolean) {
+    listOf("road", "edge", "yellow", "dash").forEach { style.getLayer("lane-$it")?.minZoom = if (navigating) 14.2f else 18f }
+}
+
 /** One line for the road and one for each painted line on it. Offsets to the right of travel are positive. */
 internal fun laneFeatures(roads: List<SpeedLimitRepo.LaneRoad>): FeatureCollection {
     val out = ArrayList<Feature>()

@@ -63,6 +63,28 @@ object SpeedLimitRepo {
         }
     }
 
+    /** Whether a road runs under the car, going the way it is heading. */
+    fun roadUnder(f: Fix, within: Double = 10.0): Boolean {
+        val cosLat = kotlin.math.cos(Math.toRadians(f.lat))
+        var found = false
+        forEachSegment { _, aLat, aLon, bLat, bLon, oneway ->
+            if (found) return@forEachSegment
+            val ax = (aLon - f.lon) * cosLat * 111_320.0
+            val ay = (aLat - f.lat) * 110_540.0
+            val dx = (bLon - aLon) * cosLat * 111_320.0
+            val dy = (bLat - aLat) * 110_540.0
+            val len2 = dx * dx + dy * dy
+            if (len2 == 0.0) return@forEachSegment
+            val t = (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
+            if (kotlin.math.hypot(ax + t * dx, ay + t * dy) > within) return@forEachSegment
+            var off = kotlin.math.abs(Math.toDegrees(kotlin.math.atan2(dx, dy)) - f.bearing + 720.0) % 360.0
+            if (off > 180) off = 360 - off
+            if (!oneway && off > 90) off = 180 - off
+            if (off <= 30) found = true
+        }
+        return found
+    }
+
     fun onFix(f: Fix, scope: CoroutineScope) {
         val now = System.currentTimeMillis()
         if (!fetching && needsFetch(f, now)) {

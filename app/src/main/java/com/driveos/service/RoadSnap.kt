@@ -58,9 +58,13 @@ object RoadSnap {
             val (lats, lons) = route
             for (i in 0 until lats.size - 1) segment(ROUTE, lats[i], lons[i], lats[i + 1], lons[i + 1], true)
         }
-        if (best == null) SpeedLimitRepo.forEachSegment(::segment)
-
-        val hit = best
+        val onRoute = best
+        best = null
+        bestScore = Double.MAX_VALUE
+        // Also look at the other roads: beside a freeway, the frontage road may be the closer one by far
+        if (onRoute == null || (f.accuracy < 20 && onRoute.d > 12)) SpeedLimitRepo.forEachSegment(::segment)
+        val other = best
+        val hit = if (onRoute != null && (other == null || other.d > onRoute.d - 10)) onRoute else other
         lastId = hit?.id
         return if (hit == null) Spot(f.lat, f.lon, null) else Spot(hit.lat, hit.lon, if (heading != null) hit.bearing else null)
     }

@@ -456,12 +456,15 @@ object NavRepo {
         if (hit.second > 40) hit = nearest(r, f, 0, r.lats.size - 2)
         val (at, off) = hit
         // Off the line for two readings in a row (one could be a GPS jump), then ask at most every 3 seconds
-        if (off > 50 && f.speedMps > 2 && f.accuracy < 40) offCount++ else offCount = 0
+        // A frontage road runs close beside its freeway, so being on another road counts well inside 50 m
+        val beside = off > 22 && f.accuracy < 20 && f.hasBearing && f.speedMps > 5 && SpeedLimitRepo.roadUnder(f)
+        if ((off > 50 || beside) && f.speedMps > 2 && f.accuracy < 40) offCount++ else offCount = 0
         if (offCount >= 2 && !GuidanceSignal.online.value && OfflineAreas.saved.value.isEmpty()) {
             nav.value = n.copy(error = "Off route · Waiting for internet")
             return
         }
-        if (offCount >= 2 && now - lastRouteAt >= 3_000) { reroute(); return }
+        // One more reading to be sure when still close to the line
+        if (offCount >= (if (off > 50) 2 else 3) && now - lastRouteAt >= 3_000) { reroute(); return }
         if (off > 50) return
         // Look at traffic every minute, but not right before a turn
         if (GuidanceSignal.online.value && n.closureM == null && r.live && now - lastRouteAt > 60_000 && n.toNextM > 400) checkTraffic()

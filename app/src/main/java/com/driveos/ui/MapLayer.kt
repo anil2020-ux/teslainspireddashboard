@@ -412,6 +412,9 @@ fun MapLayer(s: AppSettings, panelOpen: Boolean, navigating: Boolean = false) {
         }))
     }
 
+    LaunchedEffect(map, styled, navigating) {
+        map?.style?.takeIf { it.isFullyLoaded }?.let { showLanes(it, navigating) }
+    }
     val lanes by SpeedLimitRepo.laneRoads.collectAsStateWithLifecycle()
     LaunchedEffect(map, styled, lanes) {
         val src = map?.style?.takeIf { it.isFullyLoaded }?.getSourceAs<GeoJsonSource>("lanes") ?: return@LaunchedEffect
