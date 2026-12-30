@@ -114,6 +114,17 @@ object NavRepo {
     private var eta = DriveEta()
     private var segment = 0
     private var offCount = 0
+    private val drift = ParallelDrift()
+    private var departureEpoch = 0L
+    private var evidenceTime = -1L
+
+    internal fun preferRoute(f: Fix, offset: Double, bearing: Float) =
+        drift.preferRoute(f, offset, bearing.toDouble())
+
+    private fun clearDeparture() {
+        if (offCount > 0) departureEpoch++
+        offCount = 0
+    }
     private var routing = false
     private var lastRouteAt = 0L
     private val warnedJams = mutableListOf<Pair<Double, Double>>()
@@ -341,24 +352,28 @@ object NavRepo {
     ) {
         generation++
         if (!refresh) { RouteWeather.reset(); eta = DriveEta(); retryClosureAt = 0L }
-        segment = 0; offCount = 0
+        segment = 0
+        clearDeparture()
+        drift.reset()
+        evidenceTime = -1L
         val fix = DriveState.fix.value
         val initial = if (fix == null) r.seconds else eta.estimate(r.timing, 0.0, fix.time, fix.speedMps, fix.accuracy)
         nav.value = NavState(dest, r, 0, r.steps.firstOrNull()?.at ?: 0.0, r.meters, initial, allowTolls = allowTolls, continuation = next, parking = parking)
     }
 
     /** The driver has left the line: find a new way from here. */
-    private fun reroute() {
+    private fun reroute(automatic: Boolean = false) {
         val n = nav.value ?: return
         val f = DriveState.fix.value ?: return
         if (routing) return
+        val departure = departureEpoch
         routing = true
         lastRouteAt = System.currentTimeMillis()
         val asked = generation
         scope.launch {
             val result = runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { options(f, n.dest, n.allowTolls).first() } }
             routing = false
-            if (asked != generation) return@launch
+            if (asked != generation || (automatic && departure != departureEpoch)) return@launch
             result.onSuccess { r ->
                 faster.value = null
                 spoken.clear()
@@ -451,34 +466,44 @@ object NavRepo {
         val r = n.route ?: return
         if (n.arrived) return
 
+        if (f.time <= evidenceTime) return
+        if (f.time - evidenceTime > 3000) clearDeparture()
+        evidenceTime = f.time
         if (!GuidanceSignal.accept(f, now)) {
-            offCount = 0
+            drift.reset()
+            clearDeparture()
             return
         }
         // Look near the last position first, then along the whole line
         var hit = nearest(r, f, segment, minOf(segment + 60, r.lats.size - 2))
         if (hit.second > 40) hit = nearest(r, f, 0, r.lats.size - 2)
         val (at, off) = hit
-        // Off the line for two readings in a row (one could be a GPS jump), then ask at most every 3 seconds
-        // A frontage road runs close beside its freeway, so being on another road counts well inside 50 m
-        val beside = off > 22 && f.accuracy < 20 && f.hasBearing && f.speedMps > 5 && SpeedLimitRepo.roadUnder(f)
-        if ((off > 50 || beside) && f.speedMps > 2 && f.accuracy < 40) offCount++ else offCount = 0
-        if (offCount >= 2 && !GuidanceSignal.online.value && OfflineAreas.saved.value.isEmpty()) {
-            nav.value = n.copy(error = "Off route · Waiting for internet")
+        val bearing = Math.toDegrees(kotlin.math.atan2(
+            (r.lons[segment+1]-r.lons[segment])*cos(Math.toRadians(f.lat))*111320,
+            (r.lats[segment+1]-r.lats[segment])*110540))
+        val parallel = drift.update(f, off, bearing)
+        val beside = off > 22 && off <= 50 && f.accuracy < 20 && f.hasBearing &&
+            f.speedMps > 5 && SpeedLimitRepo.roadUnder(f)
+        if ((off > 50 || beside) && f.speedMps > 2) offCount++ else clearDeparture()
+        // Keep counting while uncertain so a real exit can be acted on as soon as it diverges.
+        val confirmed = !parallel && offCount >= (if (off > 50) 2 else 3)
+        if (confirmed) {
+            if (!GuidanceSignal.online.value && OfflineAreas.saved.value.isEmpty()) {
+                nav.value = n.copy(error = "Off route · Waiting for internet")
+            } else if (now - lastRouteAt >= 3_000) reroute(automatic = true)
             return
         }
-        // One more reading to be sure when still close to the line
-        if (offCount >= (if (off > 50) 2 else 3) && now - lastRouteAt >= 3_000) { reroute(); return }
         if (off > 50) return
-        // Look at traffic every minute, but not right before a turn
-        if (GuidanceSignal.online.value && n.closureM == null && r.live && now - lastRouteAt > 60_000 && n.toNextM > 400) checkTraffic()
+        // Don't start a traffic refresh from an uncertain position on a parallel road.
+        if (!parallel && offCount == 0 && GuidanceSignal.online.value && n.closureM == null &&
+            r.live && now - lastRouteAt > 60_000 && n.toNextM > 400) checkTraffic()
         val tollIn = r.tolls.firstOrNull { it.endInclusive > at }?.let { it.start - at }
         if (tollIn != null && tollIn in 50.0..800.0 && spoken.add("toll" + key(r, at + tollIn))) say("Toll road ahead")
 
         val remain = (r.meters - at).coerceAtLeast(0.0)
         val i = r.steps.indexOfFirst { it.at > at + 6 }.let { if (it < 0) r.steps.lastIndex else it }
         val toNext = (r.steps[i].at - at).coerceAtLeast(0.0)
-        val arrived = remain < 30
+        val arrived = remain < 30 && !parallel && offCount == 0
         if (arrived && n.continuation != null) { continueDrive(); return }
         val jam = if (arrived) null else jamAhead(r, at)
         nav.value = n.copy(stepIndex = i, toNextM = toNext, remainM = remain, remainSec = if (arrived) 0.0 else eta.estimate(r.timing, at, f.time, f.speedMps, f.accuracy), arrived = arrived, error = null, jam = jam)

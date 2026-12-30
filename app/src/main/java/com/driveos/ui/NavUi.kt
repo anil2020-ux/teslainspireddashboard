@@ -226,8 +226,8 @@ fun ArrivalCard(n: NavState, s: AppSettings, modifier: Modifier) {
 /** The car's total miles under the arrival time, big enough to read at a glance. */
 @Composable
 private fun TripOdometer(s: AppSettings) {
-    val summary by TripsRepo.summary.collectAsStateWithLifecycle()
-    val miles = VehicleMath.odometer(s, summary.totalMiles)
+    val total by TripsRepo.liveMiles.collectAsStateWithLifecycle()
+    val miles = VehicleMath.odometer(s, total)
     Box(Modifier.fillMaxWidth().padding(end = 10.dp).height(1.dp).background(Color(0x29FFFFFF)))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Glyph(Ic.odo, 24.dp, C.dim)

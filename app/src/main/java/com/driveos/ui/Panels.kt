@@ -489,6 +489,7 @@ fun TripsPanel(s: AppSettings) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sum by TripsRepo.summary.collectAsStateWithLifecycle()
+    val total by TripsRepo.liveMiles.collectAsStateWithLifecycle()
 
     val moving = carMoving()
     var selected by remember { mutableStateOf<com.driveos.data.Trip?>(null) }
@@ -503,7 +504,7 @@ fun TripsPanel(s: AppSettings) {
     LaunchedEffect(s.mpg) { TripsRepo.refresh() }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Column(Modifier.width(396.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PanelTitle("Trips", VehicleMath.odometer(s, sum.totalMiles)?.let { "Odometer  " + Fmt.dist(it, s, 0) })
+            PanelTitle("Trips", VehicleMath.odometer(s, total)?.let { "Odometer  " + Fmt.dist(it, s, 0) })
             T(Fmt.dist(sum.today, s) + " today", 30, LocalAccent.current, FontWeight.SemiBold)
             Tile(Modifier.fillMaxWidth()) {
                 val top = (sum.last7.maxOfOrNull { it.miles } ?: 0.0).coerceAtLeast(1.0)

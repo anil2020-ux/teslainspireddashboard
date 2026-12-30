@@ -81,6 +81,16 @@ Each driver can turn these features on or off in **Settings → Vehicle**. All t
 
 Start a route while stopped and verify that movement dismisses the briefing. Drive as one profile, stop safely, switch drivers and continue. At the second driver's Home, disconnect external power. Check the name and personal mileage, then reconnect before ten seconds and verify the screen stays on. Repeat with a completed drive away from Home and with an idle ignition cycle. Neither should show the farewell. While parked, test replay, pause, tagging, and trail removal after restarting the app.
 
+## Offline mileage and highway GPS drift
+
+Trip recording works without internet, downloaded maps or a selected destination. Leave Android location enabled and allow precise GPS access. Set the car's odometer, fuel amount and MPG in **Settings → Vehicle**. DriveOS estimates mileage from accepted GPS movement and fuel consumption from distance divided by MPG. It cannot measure actual tank contents, idling fuel use or distance traveled without a usable GPS signal.
+
+Once a drive qualifies, the initial distance is credited once. Each accepted GPS increment updates the dashboard, navigation odometer, fuel estimates and low-fuel threshold. Display rounding still applies. DriveOS saves mileage locally every 0.05 mile and at trip checkpoints and finish. Abrupt power loss can lose the last unsaved increment. Reconnecting to the internet does not add the same trip again.
+
+During navigation, two close, aligned fixes at about 40 mph or faster establish the highway match. If GPS then shifts sideways by up to 75 metres while the heading stays within 15 degrees, marker and rerouting can hold the planned road for up to six seconds. A clear turn or growing separation releases the hold sooner. A real parallel exit can take a few extra seconds to confirm. The hold affects guidance and display only. The trip recorder continues using GPS.
+
+For regression checks run `./gradlew testDebugUnitTest assembleDebug`. On a tablet, start with Wi-Fi and cellular off, keep GPS on, and drive without starting navigation. Check trip history, odometer and fuel after parking and reopening the app. For highway testing, have a passenger compare a straight stretch alongside a frontage road and a deliberate exit.
+
 ## Ignition and trip history
 
 On a tablet wired to switched power, DriveOS uses Android's external power events as the ignition signal. The screen and music power switches are independent. Battery-only devices still use automatic stop detection.

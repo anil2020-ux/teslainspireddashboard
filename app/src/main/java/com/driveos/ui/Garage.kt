@@ -54,11 +54,11 @@ private fun deadlines(): Map<Service, Deadline> {
 
 @Composable
 internal fun DueBadge(s: AppSettings) {
-    val summary by TripsRepo.summary.collectAsStateWithLifecycle()
+    val total by TripsRepo.liveMiles.collectAsStateWithLifecycle()
     val today by produceState(LocalDate.now()) {
         while (true) { value = LocalDate.now(); delay(30_000) }
     }
-    val odo = VehicleMath.odometer(s, summary.totalMiles)
+    val odo = VehicleMath.odometer(s, total)
     val due = deadlines().filterValues { it.due(odo, today) }.keys
     if (due.isNotEmpty()) {
         val more = if (due.size > 1) " +${due.size - 1}" else ""
