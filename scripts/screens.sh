@@ -4,6 +4,7 @@ mkdir -p shots
 adb shell wm size 720x1360
 adb shell wm density 160
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 adb emu geo fix -97.7431 30.2672 150 9 0
 adb shell am start -W -n com.driveos/.MainActivity
