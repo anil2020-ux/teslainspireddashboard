@@ -301,7 +301,7 @@ private fun Home(s: AppSettings) {
         var gpsAsked by remember { mutableStateOf(Prefs.car("gpsAsked", "") == "yes") }
         if (!gpsAsked && !movingNow && call == null && !asking) {
             val context = LocalContext.current
-            val phones = remember { SystemInfo.btDevices(context) }
+            val phones = remember { listOf(com.driveos.service.BtDevice("Anil's phone", "00:11:22:33:44:55", true)) }
             if (phones.isNotEmpty()) GpsChoice(phones) { gpsAsked = true }
         }
 
