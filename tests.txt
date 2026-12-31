@@ -1,0 +1,62 @@
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :phone:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :phone:preBuild UP-TO-DATE
+> Task :phone:preDebugBuild UP-TO-DATE
+> Task :phone:checkDebugAarMetadata UP-TO-DATE
+> Task :phone:generateDebugResValues UP-TO-DATE
+> Task :phone:mapDebugSourceSetPaths UP-TO-DATE
+> Task :phone:generateDebugResources UP-TO-DATE
+> Task :phone:mergeDebugResources UP-TO-DATE
+> Task :phone:packageDebugResources UP-TO-DATE
+> Task :phone:parseDebugLocalResources UP-TO-DATE
+> Task :phone:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :phone:extractDeepLinksDebug UP-TO-DATE
+> Task :phone:processDebugMainManifest UP-TO-DATE
+> Task :phone:processDebugManifest UP-TO-DATE
+> Task :phone:processDebugManifestForPackage UP-TO-DATE
+> Task :phone:processDebugResources UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :phone:compileDebugKotlin UP-TO-DATE
+> Task :phone:javaPreCompileDebug UP-TO-DATE
+> Task :phone:compileDebugJavaWithJavac NO-SOURCE
+> Task :phone:bundleDebugClassesToRuntimeJar
+> Task :phone:preDebugUnitTestBuild UP-TO-DATE
+> Task :phone:bundleDebugClassesToCompileJar
+> Task :phone:javaPreCompileDebugUnitTest
+> Task :phone:compileDebugUnitTestKotlin NO-SOURCE
+> Task :phone:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :phone:processDebugJavaRes UP-TO-DATE
+> Task :phone:processDebugUnitTestJavaRes NO-SOURCE
+> Task :phone:testDebugUnitTest NO-SOURCE
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798689137966.json
+
+BUILD SUCCESSFUL in 7s
+43 actionable tasks: 9 executed, 34 up-to-date
+TESTS EXIT 0

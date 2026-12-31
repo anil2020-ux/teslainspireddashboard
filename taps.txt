@@ -1,0 +1,7 @@
+Anil.s phone at 640 395
+Map at 78 160
+Tablet at 1192 180
+Start at 0 0
+START at 0 0
+Stop at 0 0
+STOP at 0 0
