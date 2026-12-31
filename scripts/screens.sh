@@ -19,7 +19,7 @@ shot choice
 tapText "Anil.s phone"; shot after-choice
 read W H < <(python3 -c "import struct;d=open('shots/choice.png','rb').read(24);print(*struct.unpack('>II',d[16:24]))")
 dt() { tap $(python3 -c "k=min($W/1280,$H/720);print(int(($1)*k), int($H-($2)*k))"); }
-dt 730 40; tapText "Map"; shot set-map
+dt 1012 40; tapText "Map"; shot set-map
 tapText "Tablet"; shot set-map-tablet
 adb install -r -g phone/build/outputs/apk/debug/phone-debug.apk
 adb shell am start -W -n com.driveos.phone/.PhoneActivity; sleep 3; shot phone
