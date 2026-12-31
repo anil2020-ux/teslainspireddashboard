@@ -1,5 +1,13 @@
 [
   {
+    "code": 41,
+    "name": "0.15.0",
+    "features": [
+      "Use your Android phone's GPS over Bluetooth, with the new DriveOS Phone app",
+      "Choose tablet or phone GPS in Settings, Map. The tablet takes over if the phone drops out"
+    ]
+  },
+  {
     "code": 40,
     "name": "0.14.4",
     "features": [
