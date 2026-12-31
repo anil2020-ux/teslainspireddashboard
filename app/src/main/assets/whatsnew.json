@@ -1,5 +1,13 @@
 [
   {
+    "code": 40,
+    "name": "0.14.4",
+    "features": [
+      "Directions keep going on a weak GPS signal, with a warning",
+      "The GPS no longer goes to sleep during a route"
+    ]
+  },
+  {
     "code": 39,
     "name": "0.14.3",
     "features": [
