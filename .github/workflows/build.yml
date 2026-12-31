@@ -30,7 +30,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: DriveOS-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            phone/build/outputs/apk/debug/*.apk
 
       # Puts DriveOS.apk on the repo's Releases page, replacing the previous one
       - name: Update the download
@@ -39,7 +41,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk DriveOS.apk
+          cp phone/build/outputs/apk/debug/phone-debug.apk DriveOS-Phone.apk
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest DriveOS.apk app/src/main/assets/whatsnew.json --target "$GITHUB_SHA" --latest \
+          gh release create latest DriveOS.apk DriveOS-Phone.apk app/src/main/assets/whatsnew.json --target "$GITHUB_SHA" --latest \
             --title "DriveOS (newest build)" \
-            --notes "Download DriveOS.apk below, copy it to the head unit and open it. Built from ${GITHUB_SHA::7}."
+            --notes "Download DriveOS.apk below, copy it to the head unit and open it. DriveOS-Phone.apk goes on your Android phone, to use its GPS. Built from ${GITHUB_SHA::7}."

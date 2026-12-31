@@ -298,6 +298,13 @@ private fun Home(s: AppSettings) {
 
         if (!movingNow && call == null && !asking) MomentsOverlay()
 
+        var gpsAsked by remember { mutableStateOf(Prefs.car("gpsAsked", "") == "yes") }
+        if (!gpsAsked && !movingNow && call == null && !asking) {
+            val context = LocalContext.current
+            val phones = remember { SystemInfo.btDevices(context) }
+            if (phones.isNotEmpty()) GpsChoice(phones) { gpsAsked = true }
+        }
+
         // Never cover the map with an update while the car is moving
         val updating by Updater.showing.collectAsStateWithLifecycle()
         val moving by remember { DriveState.fix.map { (it?.mph ?: 0f) > 5f }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)

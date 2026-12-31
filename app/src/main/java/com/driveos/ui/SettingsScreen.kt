@@ -1,5 +1,6 @@
 package com.driveos.ui
 
+import com.driveos.service.PhoneGps
 import com.driveos.service.Updater
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
@@ -345,6 +346,7 @@ private fun LookPicker(s: AppSettings) {
 
 @Composable
 private fun MapTab(s: AppSettings) {
+    LocationSection()
     Section("Look") {
         SettingRow("Night map") { LookPicker(s) }
         SettingRow("Theme", "Auto follows sunset and sunrise") {
@@ -372,6 +374,27 @@ private fun MapTab(s: AppSettings) {
         }
         SettingRow("Live traffic colors", if (s.tomtomKey.isBlank()) "Add a TomTom key under API keys" else null) {
             Toggle(s.traffic, "Live traffic") { on -> Prefs.update { it.copy(traffic = on) } }
+        }
+    }
+}
+
+@Composable
+private fun LocationSection() {
+    val context = LocalContext.current
+    val chosen by PhoneGps.address.collectAsStateWithLifecycle()
+    val live by PhoneGps.live.collectAsStateWithLifecycle()
+    val devices = remember { SystemInfo.btDevices(context) }
+    Section("Location") {
+        SettingRow(
+            "GPS from",
+            when {
+                chosen.isBlank() && devices.isEmpty() -> "Pair your phone over Bluetooth to use its GPS"
+                chosen.isBlank() -> "To use your phone, install DriveOS Phone on it and press Start"
+                live -> "Using your phone's GPS"
+                else -> "Waiting for DriveOS Phone. Using the tablet's GPS meanwhile"
+            }
+        ) {
+            Pills(listOf("Tablet" to "") + devices.sortedByDescending { it.address == chosen }.take(3).map { it.name to it.address }, chosen) { PhoneGps.choose(it) }
         }
     }
 }

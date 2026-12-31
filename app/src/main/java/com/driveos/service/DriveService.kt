@@ -62,7 +62,7 @@ class DriveService : Service(), LocationListener {
     private var wakeReceiver: BroadcastReceiver? = null
     private var sleptAt = 0L
     private var powerReceiver: BroadcastReceiver? = null
-    private var gpsResting = false
+    @Volatile private var gpsResting = false
     // With the car off, GPS would only drain the tablet. A minute is enough to save the parking spot.
     private val gpsRest = Runnable { restGps() }
     private var movingReadings = 0
@@ -89,6 +89,8 @@ class DriveService : Service(), LocationListener {
         NavRepo.speak = { alerts.say(it) }
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         startLocation()
+        PhoneGps.load()
+        PhoneGps.start(this, { !gpsResting }, ::accept)
         registerBluetoothWatch()
         registerWakeWatch()
         registerPowerWatch()
@@ -117,6 +119,7 @@ class DriveService : Service(), LocationListener {
 
     override fun onDestroy() {
         cancelSleep()
+        PhoneGps.stop()
         TripTracker.finish(this)
         try { lm.removeUpdates(this) } catch (_: Exception) {}
         main.removeCallbacks(work)
@@ -179,7 +182,8 @@ class DriveService : Service(), LocationListener {
     override fun onLocationChanged(location: Location) {
         // How old the reading already is when the unit hands it over
         val age = ((SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000).coerceIn(0L, 600_000L)
-        DriveState.gpsDelayMs.value = age
+        // The phone's position wins while it is coming in
+        if (PhoneGps.fresh()) return
         val fix = Fix(
             lat = location.latitude,
             lon = location.longitude,
@@ -189,6 +193,12 @@ class DriveService : Service(), LocationListener {
             accuracy = if (location.hasAccuracy()) location.accuracy else 50f,
             time = System.currentTimeMillis() - age,
         )
+        accept(fix, age)
+    }
+
+    /** A reading from the tablet's GPS or the phone's. */
+    private fun accept(fix: Fix, age: Long) {
+        DriveState.gpsDelayMs.value = age
         DriveState.fix.value = fix
         // Everything else only ever works on the newest reading, never on a queue of old ones
         latest.set(fix)
@@ -279,6 +289,7 @@ class DriveService : Service(), LocationListener {
         }
         if (!ParkSense.charging(applicationContext)) TripTracker.disconnected(applicationContext)
         gpsResting = true
+        PhoneGps.drop()
         movingReadings = 0
         try { lm.removeUpdates(this) } catch (_: Exception) {}
         if (!Prefs.settings.value.recordUnplugged) return

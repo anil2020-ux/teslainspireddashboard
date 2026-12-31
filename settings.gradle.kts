@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "DriveOS"
 include(":app")
+include(":phone")
